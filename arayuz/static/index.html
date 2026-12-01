@@ -78,9 +78,10 @@
     <div class="harita-alan">
       <div id="harita" aria-label="Uçak haritası"></div>
       <div class="harita-kart lejant" aria-hidden="true">
-        <div><span class="nokta" style="background:var(--vurgu)"></span>Konum ile sinyal uyumlu</div>
+        <div style="color:var(--soluk)">Her uçağın kendi rengi ve tipine göre şekli var</div>
+        <div><span class="nokta" style="background:var(--basari)"></span>Konum ile sinyal uyumlu</div>
         <div><span class="nokta" style="background:var(--ucak-bekle)"></span>Kanıt toplanıyor</div>
-        <div><span class="nokta" style="background:var(--alarm)"></span>Şüpheli konum</div>
+        <div><span class="nokta nabiz" style="background:var(--alarm)"></span>Şüpheli konum (kırmızı halka)</div>
         <div id="tekrarBilgi" class="tekrar-bilgi" hidden></div>
       </div>
       <div id="istasyonUyari" class="harita-kart istasyon-uyari" hidden>
@@ -113,6 +114,8 @@
         <div id="seciliAlan"></div>
         <div class="liste-baslik"><h3>Uçaklar</h3><span>Şüpheliler üstte, sonra yakından uzağa</span></div>
         <ul class="ucak-liste" id="ucakListe" aria-label="Uçak listesi"></ul>
+        <div class="liste-baslik" id="konumsuzBaslik" hidden><h3>Konumu bilinmeyen · <span id="konumsuzSayi" class="sayi">0</span></h3><span>Sinyali alınıyor, konum bildirmiyor</span></div>
+        <ul class="ucak-liste" id="konumsuzListe" aria-label="Konumu bilinmeyen uçaklar"></ul>
       </div>
       <div class="yan-alt" id="modelAlt">Model yükleniyor…</div>
     </aside>

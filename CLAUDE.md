@@ -104,7 +104,9 @@ kazanc_db, oturum, pi_sicaklik_c
 
 ## Kesin kurallar
 
-Veri toplama sürerken (oturum 1; en az 14, tercihen 21 gün; başlangıç tarihi `ILERLEME.md`'de):
+**Veri toplama bitti** (oturum 1: 2–22 Kasım 2026, 21 gün; model bununla eğitildi). `rf-logger` kullanıcı tarafından durduruldu. Aşağıdaki "veri toplama sürerken" kuralları yeniden veri toplanırsa geçerlidir; yeni toplanan veri **oturum 2** olarak işaretlenmelidir. Model balkondaki kurulumu öğrendi: başka konumda (ör. okulda) canlı sahte konum skorları anlamlı değildir; sahte konum gösterimi için kayıt tekrarı kullanılır.
+
+Veri toplama sürerken (oturum 1 bitti; ileride yeni oturum açılırsa):
 
 - **Kazanca dokunma.** `sudo readsb-gain` çalıştırma; değer 49.6 dB'de sabit, `auto` asla kullanılmaz.
 - **Anteni, çubuk uzunluklarını ve konumu değiştirme.** Model bu kurulumu öğreniyor.
@@ -116,8 +118,9 @@ Her zaman:
 
 - **`config.yaml`, `rclone.conf`, OAuth client secret ve istasyon koordinatları repoya, rapora ya da log çıktısına girmez.** `.gitignore` bunları kapsıyor; yeni bir gizli dosya eklersen oraya da ekle.
 - **Hiçbir RF yayını yapılmaz.** RTL-SDR yalnızca alıcıdır. Sahte ADS-B üretimi yalnızca kayıtlı veri üzerinde, yazılımda yapılır.
-- **Gerçek ICAO adresi, çağrı adı, squawk ve tescil kaydedilmez.** rtl_433 çıktısındaki cihaz `id` alanları da saklanmaz. Kumanda ve araç anahtarı kodları kaydedilip yeniden yayınlanmaz. (Arayüz çağrı adını tar1090 gibi yalnızca canlı gösterir; cihaz kimliğini süreç başına tuzla hash'ler; kumanda kodunu hiç göstermez.)
-- **Arayüzdeki mod geçişi readsb'yi durdurur.** Veri toplama sürerken başka moda geçmeden önce kullanıcıya sorulur; arayüz 3 dk boyunca kapalı kalırsa kendiliğinden uçak moduna döner.
+- **Gerçek ICAO adresi, çağrı adı, squawk ve tescil kaydedilmez.** rtl_433 çıktısındaki cihaz `id` alanları da saklanmaz. Kumanda ve araç anahtarı kodları kaydedilip yeniden yayınlanmaz. (Arayüz, kullanıcının isteğiyle bu bilgileri tar1090 gibi **yalnızca canlı** gösterir, diske yazmaz; cihaz kimliğini süreç başına tuzla hash'ler; kumanda kodunu hiç göstermez.)
+- **Arayüzdeki mod geçişi readsb'yi durdurur.** `rf-logger` açıksa başka moda geçmeden önce kullanıcıya sorulur; arayüz 3 dk boyunca kapalı kalırsa kendiliğinden uçak moduna döner.
+- Pi'de `sudo` şifre ister; Claude şifre girmez. `/etc/sudoers.d/rf-arayuz` yalnızca şu üç komuta şifresiz izin verir: `/usr/bin/systemctl start readsb`, `stop readsb`, `restart rf-arayuz`. Arayüz güncellemesi: dosyalar `scp` ile `~/rfgozcu/arayuz/`'a, sonra `sudo -n /usr/bin/systemctl restart rf-arayuz`.
 - Hava bandı, deniz telsizi ve AIS projenin parçası değildir; koda ya da rapora eklenmez.
 - Pi çalışırken GPIO kablolarına dokunulmaz; kapatmak için `sudo poweroff`, yeşil ışık sönünce güç çekilir.
 

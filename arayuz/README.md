@@ -15,7 +15,7 @@ Tek sayfada üç mod, port 8080. Eski `canli_dalga/` ve tar1090'ın yerini alır
 - **Onay pencereleri:** Uçak modundan çıkarken ekranda "veri toplama duraklar" uyarısı çıkar. Uçak moduna dönerken "anten kısa çubuklarda" onay kutusu işaretlenmeden geçiş yapılamaz.
 - **Sahte konum simülasyonu yalnızca yazılımdadır.** Bildirilen konum bellekte kaydırılır, hiçbir RF yayını yapılmaz ve hiçbir şey diske yazılmaz.
 - **Kimlik bilgileri:**
-  - Uçak çağrı adı tar1090'daki gibi canlı gösterilir ama hiçbir yere kaydedilmez.
+  - Uçak çağrı adı, ICAO adresi, squawk ve readsb'nin verdiği diğer alanlar tar1090'daki gibi canlı gösterilir ama hiçbir yere kaydedilmez. Kayıt tekrarında kimlikler zaten hash'lidir.
   - 433 MHz cihaz kimlikleri süreç başına rastgele tuzla hash'lenir.
   - Kumanda kodları gösterilmez ve saklanmaz.
 - **İstasyon konumu:** Arayüzden girilen konum `arayuz/ayar.yaml` dosyasına yazılır (gitignore'da). Bu dosya yoksa `kaydedici/config.yaml` içindeki `istasyon` bloğu kullanılır.

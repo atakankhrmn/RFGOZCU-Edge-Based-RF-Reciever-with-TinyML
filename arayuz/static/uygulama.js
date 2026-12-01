@@ -182,7 +182,7 @@ function sekmeleriGuncelle() {
 function gorunumGoster(mod) {
   for (const s of $$(".gorunum")) s.hidden = s.dataset.gorunum !== mod;
   if (mod === "ucak" && harita) setTimeout(() => harita.invalidateSize(), 30);
-  if (mod !== "ucak") ucaklariTemizle();
+  if (mod !== "ucak") { ucaklariTemizle(); S.konumsuz = []; konumsuzCiz(); }
   if (mod === "spektrum") { S.sp.tepe = null; S.sp.olcek = null; }
 }
 
@@ -209,14 +209,18 @@ function modSec(hedef) {
     cihaz433: "Alıcı 433,92 MHz'e ayarlanır. Etraftaki hava istasyonları, sensörler ve kumandalar dinlenir; sinyaller canlı çizilir.",
     spektrum: "Alıcı seçtiğiniz merkez frekansa ayarlanır; spektrum, şelale ve zaman alanı canlı gösterilir.",
   }[hedef];
+  const kayitAcik = !S.durum || S.durum.kaydedici !== false;     // bilinmiyorsa açık say
+  const donusDk = Math.round((S.durum ? S.durum.otomatik_donus_s : 180) / 60);
   $("#onayUyari").hidden = !ucaktan;
-  $("#onayUyariMetin").textContent = `Bu modda uçak verisi toplanmaz: Pi, readsb servisini durdurur. Arayüzü kapatırsanız Pi ${Math.round((S.durum ? S.durum.otomatik_donus_s : 180) / 60)} dakika sonra kendiliğinden uçak moduna döner.`;
+  $("#onayUyariMetin").textContent = kayitAcik
+    ? `Bu modda uçak verisi toplanmaz: Pi, readsb servisini durdurur. Arayüzü kapatırsanız Pi ${donusDk} dakika sonra kendiliğinden uçak moduna döner.`
+    : `Bu modda uçak takibi durur (readsb kapanır, tar1090 da boş kalır). Arayüzü kapatırsanız Pi ${donusDk} dakika sonra kendiliğinden uçak moduna döner.`;
   const [anten, not, kol] = hedef === "spektrum" ? antenOnerisi(parseFloat($("#spMerkez").value) || 433.92) : ANTEN[hedef];
   $("#onayAnten").textContent = anten;
   $("#onayAntenNot").textContent = not;
   $("#antenSol").setAttribute("d", `M33 26 ${33 - kol} ${26 - kol * .8}`);
   $("#antenSag").setAttribute("d", `M33 26 ${33 + kol} ${26 - kol * .8}`);
-  const kutuGerek = hedef === "ucak";
+  const kutuGerek = hedef === "ucak" && kayitAcik;          // veri toplanırken anten ayarı şart
   const izinYok = !!S.durum && S.durum.sudo === false && (ucaktan || hedef === "ucak");
   $("#onaySudo").hidden = !izinYok;
   $("#onayKutuAlan").hidden = !kutuGerek || izinYok;
@@ -284,11 +288,15 @@ function haritaKur() {
   K.ist = L.layerGroup().addTo(harita);
   K.ucak = L.layerGroup().addTo(harita);
   karoKur();
-  harita.on("zoomend", () => $("#harita").classList.toggle("etiketler-acik", harita.getZoom() >= 9));
+  harita.on("zoomend", etiketGorunurlugu);
   harita.on("click", e => {
     if (S.konumSec) { konumSecildi(e.latlng); return; }
     if (!S.sim.acik) seciliYap(null);
   });
+}
+// az uçak varken etiketler hep açık; kalabalıkta yalnızca yakınlaşınca
+function etiketGorunurlugu() {
+  if (harita) $("#harita").classList.toggle("etiketler-acik", S.ucaklar.size <= 25 || harita.getZoom() >= 9);
 }
 function karoKur() {
   if (!harita) return;
@@ -330,8 +338,122 @@ function istasyonCiz(merkezle) {
 }
 
 // ================================================================ uçaklar
-const UCAK_SVG = '<svg class="govde" viewBox="0 0 24 24"><path d="M12 1.8c.8 0 1.3.7 1.3 1.6v5.6l7.9 4.6v2.2l-7.9-2.4v4.9l2.3 1.8v1.8L12 21l-3.6.9v-1.8l2.3-1.8v-4.9l-7.9 2.4v-2.2l7.9-4.6V3.4c0-.9.5-1.6 1.3-1.6z"/></svg>';
-const ucakAdi = v => v.cagri || "#" + String(v.id).slice(0, 6).toUpperCase();
+// --- uçak şekilleri (kuzeye bakar; viewBox 24×24) ve boyutları. Her tip ayrı bir siluet:
+// gövde genişliği, kanat açısı, motor sayısı ve yeri, kuyruk biçimi farklıdır.
+const SEKIL = {
+  dar: { boyut: 30, ad: "Dar gövde jet", yol:                       // A320, B737: kanat altında 2 motor
+    '<path d="M12 1.6c.7 0 1.1.8 1.1 1.8V18.8l-1.1 2.7-1.1-2.7V3.4c0-1 .4-1.8 1.1-1.8z"/>' +
+    '<path d="M11 9.4 2 14v1.7l9-2.3zM13 9.4l9 4.6v1.7l-9-2.3z"/>' +
+    '<ellipse cx="7" cy="12.5" rx=".85" ry="1.5"/><ellipse cx="17" cy="12.5" rx=".85" ry="1.5"/>' +
+    '<path d="M11 18.1l-3.7 2.2v1.3l3.7-.9zM13 18.1l3.7 2.2v1.3l-3.7-.9z"/>' },
+  genis: { boyut: 37, ad: "Geniş gövde jet", yol:                   // A330, B777, B787: kalın gövde, uzun kanat, 2 iri motor
+    '<path d="M12 .9c1 0 1.7 1.1 1.7 2.5V18.6L12 22l-1.7-3.4V3.4C10.3 2 11 .9 12 .9z"/>' +
+    '<path d="M10.5 8.8.8 14.6v1.9l9.7-2.7zM13.5 8.8l9.7 5.8v1.9l-9.7-2.7z"/>' +
+    '<ellipse cx="6" cy="13.4" rx="1.2" ry="2"/><ellipse cx="18" cy="13.4" rx="1.2" ry="2"/>' +
+    '<path d="M10.5 18l-4.4 2.5v1.5l4.4-1.1zM13.5 18l4.4 2.5v1.5l-4.4-1.1z"/>' },
+  dortlu: { boyut: 41, ad: "Dört motorlu jet", yol:                  // A380, B747: 4 motor
+    '<path d="M12 .8c1.1 0 1.8 1.2 1.8 2.6V18.6L12 22.2l-1.8-3.6V3.4C10.2 2 10.9.8 12 .8z"/>' +
+    '<path d="M10.4 8.6.6 14.8v1.9l9.8-2.8zM13.6 8.6l9.8 6.2v1.9l-9.8-2.8z"/>' +
+    '<ellipse cx="4.3" cy="14.6" rx=".95" ry="1.7"/><ellipse cx="7.7" cy="12.5" rx=".95" ry="1.7"/>' +
+    '<ellipse cx="16.3" cy="12.5" rx=".95" ry="1.7"/><ellipse cx="19.7" cy="14.6" rx=".95" ry="1.7"/>' +
+    '<path d="M10.4 18l-4.6 2.6v1.5l4.6-1.1zM13.6 18l4.6 2.6v1.5l-4.6-1.1z"/>' },
+  arkamotor: { boyut: 26, ad: "Arka motorlu jet", yol:               // CRJ, iş jetleri, MD-80: motorlar kuyrukta, T kuyruk
+    '<path d="M12 1.8c.6 0 1 .8 1 1.7V19.5l-1 2-1-2V3.5c0-.9.4-1.7 1-1.7z"/>' +
+    '<path d="M11.1 8.6 3.6 13v1.5l7.5-1.9zM12.9 8.6l7.5 4.4v1.5l-7.5-1.9z"/>' +
+    '<ellipse cx="9.7" cy="16.4" rx="1" ry="1.9"/><ellipse cx="14.3" cy="16.4" rx="1" ry="1.9"/>' +
+    '<path d="M7.6 19.8h8.8v1.5H7.6z"/>' },
+  turboprop: { boyut: 29, ad: "Turboprop", yol:                      // ATR, Dash 8: düz kanat, 2 pervane, T kuyruk
+    '<path d="M12 2c.6 0 1 .7 1 1.6V19.6l-1 1.6-1-1.6V3.6c0-.9.4-1.6 1-1.6z"/>' +
+    '<path d="M1.2 7.4h21.6v1.9H1.2z"/>' +
+    '<path d="M6.5 5.6h1.7v5.4H6.5zM15.8 5.6h1.7v5.4h-1.7z"/>' +
+    '<path class="cizgi" d="M4.9 5.3h4.9M14.2 5.3h4.9"/>' +
+    '<path d="M8.2 19.4h7.6v1.5H8.2z"/>' },
+  pervane: { yol: '<path d="M11 4.6c0-1 .4-1.6 1-1.6s1 .6 1 1.6V7h8.5v2.4l-8.5.9V17l3 1.3V20H8v-1.7l3-1.3v-6.7l-8.5-.9V7H11z"/><path class="cizgi" d="M8.2 2.4h7.6"/>', boyut: 23, ad: "Hafif pervaneli" },
+  savas: { yol: '<path d="M12 1.5l1.6 6.5 7.4 8v2.2l-7.5-2.4-.6 3.8 2.6 1.6V23h-7v-1.8l2.6-1.6-.6-3.8L3 18.2V16l7.4-8z"/>', boyut: 29, ad: "Yüksek performans" },
+  helikopter: { yol: '<ellipse cx="12" cy="10.5" rx="3.6" ry="5"/><path d="M11.2 15h1.6v6.3h-1.6z"/><path d="M8.6 20.8h6.8v1.6H8.6z"/><path class="cizgi" d="M3.6 3.6l16.8 13.8M20.4 3.6 3.6 17.4"/>', boyut: 30, ad: "Helikopter" },
+  planor: { yol: '<path d="M11.3 4.2c0-.7.3-1.2.7-1.2s.7.5.7 1.2V17l2.4 1.2V20H8.9v-1.8l2.4-1.2z"/><path d="M.8 8.3h22.4v1.6H.8z"/>', boyut: 31, ad: "Planör" },
+  balon: { yol: '<circle cx="12" cy="9.5" r="7"/><path d="M10 18.6h4v3.6h-4z"/><path class="cizgi" d="M7.2 14.6l3 4M16.8 14.6l-3 4"/>', boyut: 27, ad: "Balon", donmez: true },
+  iha: { yol: '<path class="cizgi" d="M6 6l12 12M18 6 6 18"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><rect x="9.4" y="9.4" width="5.2" height="5.2" rx="1"/>', boyut: 26, ad: "İHA" },
+  arac: { yol: '<rect x="7" y="4" width="10" height="16" rx="2.5"/>', boyut: 19, ad: "Yer aracı" },
+};
+// Önce uçak modeli (tar1090 veritabanındaki ICAO tip kodu), yoksa ADS-B kategorisi.
+const TIP_SEKIL = [
+  [/^(EC|AS3|AS5|H1[2-7]|R22|R44|R66|B06|B407|B429|S76|S92|A109|A119|A139|A169|AW1|MI8|UH6|BK17|H60|EH10|NH90)/, "helikopter"],
+  [/^(A38|A34|B74|A124|AN22|IL76|C17|C5M|K35R|E3TF|B52|A225)/, "dortlu"],
+  [/^(A30|A310|A33|A35|B76|B77|B78|IL96|A400|MD11|DC10|L101|KC10|A3ST|BLCF|A339|A359)/, "genis"],
+  [/^(CRJ|E135|E145|E35L|F100|F70|MD8|MD9|DC9|B712|B72|C25|C5[0-9]|C68A|C700|C750|C650|CL30|CL35|CL60|GLF|GLEX|GL5T|GL7T|F2TH|F900|FA[0-9X]|LJ|E55P|E545|E550|PC24|H25|HDJT|BE40|PRM1|G150|G280|ASTR|GALX|SBR|J328)/, "arkamotor"],
+  [/^(AT4|AT7|DH8|SF34|JS41|JS31|D328|B190|SW4|E120|F50|F27|AN24|AN26|AN32|L410|C212|CN35|C295|DHC6|BE20|BE30|B350|C441|P180|Q400)/, "turboprop"],
+  [/^(F16|F15|F18|F22|F35|EUFI|TOR|M200|RFAL|HAWK|T38|A10|SU[0-9]|MG29|JAS|F5|T6|PC21|HURJ|F4)/, "savas"],
+  [/^(C1[0-9]{2}|C2[0-9]{2}|P28|PA[0-9]|SR2|DA[0-9]|PC12|PC6|TBM|C208|M20|BE[0-9]{2}|AA5|DV20|DR40|TB[0-9]|ULAC)/, "pervane"],
+  [/^(GLID|DG[0-9]|ASK|LS[0-9]|DUOD|ARCP)/, "planor"],
+];
+function sekilSec(v) {
+  const k = v.kategori || "", t = String((v.detay && v.detay.t) || "").toUpperCase();
+  if (t) for (const [ifade, sekil] of TIP_SEKIL) if (ifade.test(t)) return sekil;
+  if (t) return "dar";                         // bilinen ama listede olmayan yolcu jetleri (A320, B737, E190 ...)
+  if (k === "A7") return "helikopter";
+  return { A1: "pervane", B4: "pervane", A2: "arkamotor", A3: "dar", A4: "dar", A5: "genis", A6: "savas",
+           B1: "planor", B2: "balon", B6: "iha", C1: "arac", C2: "arac", C3: "arac" }[k] || "dar";
+}
+const sekilSvg = (ad, sinif = "govde") => `<svg class="${sinif}" viewBox="0 0 24 24">${SEKIL[ad].yol}</svg>`;
+
+// --- her uçağa ayırt edici, canlı bir renk (kimlikten türetilir: her ekranda aynı)
+// Kırmızı tonu yok: kırmızı yalnızca "şüpheli" demektir.
+const PALET = {
+  koyu: ["#FFD43B", "#4DABF7", "#69DB7C", "#DA77F2", "#FFA94D", "#22B8CF", "#F783AC", "#A9E34B", "#9775FA", "#F8F9FA", "#FCC419", "#38D9A9"],
+  acik: ["#E67700", "#1864AB", "#2B8A3E", "#9C36B5", "#D9480F", "#0B7285", "#C2255C", "#5C940D", "#5F3DC4", "#212529", "#A0730A", "#087F5B"],
+};
+const renkKullanim = new Map();
+function renkAta(id) {
+  let h = 2166136261;
+  for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  const n = PALET.koyu.length;
+  for (let k = 0; k < n; k++) {               // ekrandaki diğer uçaklarla çakışmasın
+    const no = (h + k) % n;
+    if (!renkKullanim.get(no)) { renkKullanim.set(no, 1); return no; }
+  }
+  const no = h % n;
+  renkKullanim.set(no, (renkKullanim.get(no) || 0) + 1);
+  return no;
+}
+function renkBirak(no) { const c = renkKullanim.get(no) || 0; if (c <= 1) renkKullanim.delete(no); else renkKullanim.set(no, c - 1); }
+const ucakRengi = u => (PALET[document.documentElement.dataset.tema] || PALET.koyu)[u.renkNo];
+
+// --- kimlik bilgileri: çağrı adından havayolu, ICAO adresinden kayıt ülkesi
+const HAVAYOLU = {
+  THY: "Türk Hava Yolları", PGT: "Pegasus", SXS: "SunExpress", TKJ: "AJet", CAI: "Corendon Airlines", FHY: "Freebird Airlines",
+  MNB: "MNG Airlines", DLH: "Lufthansa", OCN: "Discover Airlines", EWG: "Eurowings", CFG: "Condor", BAW: "British Airways",
+  AFR: "Air France", KLM: "KLM", AEE: "Aegean Airlines", RYR: "Ryanair", EZY: "easyJet", WZZ: "Wizz Air", UAE: "Emirates",
+  QTR: "Qatar Airways", ETD: "Etihad", FDB: "flydubai", ELY: "El Al", AUA: "Austrian", SWR: "Swiss", LOT: "LOT", AFL: "Aeroflot",
+  SVA: "Saudia", MSR: "EgyptAir", RJA: "Royal Jordanian", AHY: "Azerbaijan Airlines", KZR: "Air Astana", IBE: "Iberia",
+  TAP: "TAP Air Portugal", SAS: "SAS", FIN: "Finnair", BEL: "Brussels Airlines", ITY: "ITA Airways", TUI: "TUI fly",
+  TOM: "TUI Airways", CTN: "Croatia Airlines", ROT: "TAROM", MEA: "Middle East Airlines", IRA: "Iran Air", VLG: "Vueling",
+};
+const havayolu = c => (c && /^[A-Z]{3}\d/.test(c) ? HAVAYOLU[c.slice(0, 3)] : null) || null;
+const ULKE = [
+  [0x4B8000, 0x4BFFFF, "Türkiye"], [0x3C0000, 0x3FFFFF, "Almanya"], [0x400000, 0x43FFFF, "Birleşik Krallık"],
+  [0x380000, 0x3BFFFF, "Fransa"], [0x300000, 0x33FFFF, "İtalya"], [0x340000, 0x37FFFF, "İspanya"],
+  [0x480000, 0x487FFF, "Hollanda"], [0x468000, 0x46FFFF, "Yunanistan"], [0x4B0000, 0x4B7FFF, "İsviçre"],
+  [0x440000, 0x447FFF, "Avusturya"], [0x448000, 0x44FFFF, "Belçika"], [0x488000, 0x48FFFF, "Polonya"],
+  [0x450000, 0x457FFF, "Bulgaristan"], [0x4A0000, 0x4A7FFF, "Romanya"], [0x470000, 0x477FFF, "Macaristan"],
+  [0x498000, 0x49FFFF, "Çekya"], [0x4C0000, 0x4C7FFF, "Sırbistan"], [0x4C8000, 0x4C83FF, "Kıbrıs"],
+  [0x4CA000, 0x4CAFFF, "İrlanda"], [0x490000, 0x497FFF, "Portekiz"], [0x458000, 0x45FFFF, "Danimarka"],
+  [0x4A8000, 0x4AFFFF, "İsveç"], [0x478000, 0x47FFFF, "Norveç"], [0x460000, 0x467FFF, "Finlandiya"],
+  [0x508000, 0x50FFFF, "Ukrayna"], [0x100000, 0x1FFFFF, "Rusya"], [0x600000, 0x6003FF, "Azerbaycan"],
+  [0x514000, 0x5143FF, "Gürcistan"], [0x683000, 0x6833FF, "Kazakistan"], [0x06A000, 0x06AFFF, "Katar"],
+  [0x896000, 0x896FFF, "BAE"], [0x710000, 0x717FFF, "Suudi Arabistan"], [0x738000, 0x73FFFF, "İsrail"],
+  [0x010000, 0x017FFF, "Mısır"], [0x740000, 0x747FFF, "Ürdün"], [0x748000, 0x74FFFF, "Lübnan"],
+  [0x730000, 0x737FFF, "İran"], [0x728000, 0x72FFFF, "Irak"], [0xA00000, 0xAFFFFF, "ABD"],
+  [0xC00000, 0xC3FFFF, "Kanada"], [0x780000, 0x7BFFFF, "Çin"], [0x840000, 0x87FFFF, "Japonya"], [0x800000, 0x83FFFF, "Hindistan"],
+];
+function ulke(hex) {
+  const n = parseInt(hex, 16);
+  if (!Number.isFinite(n)) return null;
+  const k = ULKE.find(([a, b]) => n >= a && n <= b);
+  return k ? k[2] : null;
+}
+const ACIL_SQUAWK = { "7500": "Kaçırma (7500)", "7600": "Telsiz arızası (7600)", "7700": "Acil durum (7700)" };
+const ucakAdi = v => v.cagri || (v.gizli ? "#" + String(v.id).slice(0, 6).toUpperCase() : String(v.id).toUpperCase());
 
 function baslangicIsle(m) {
   ucaklariTemizle();
@@ -349,15 +471,23 @@ function baslangicIsle(m) {
   listeCiz(); ozetCiz();
 }
 
+function ikonYap(u, sinif = "") {
+  const s = SEKIL[u.sekil], kutu = s.boyut + 8;
+  return L.divIcon({
+    className: "ucak-ikon", iconSize: [kutu, kutu], iconAnchor: [kutu / 2, kutu / 2],
+    html: `<div class="ucak ${sinif}" style="width:${kutu}px;height:${kutu}px;--ucak-renk:${ucakRengi(u)}">` +
+          `<span class="hale"></span>${sekilSvg(u.sekil).replace("<svg", `<svg style="width:${s.boyut}px;height:${s.boyut}px"`)}` +
+          `<span class="etiket"></span></div>` });
+}
+
 function ucakOlustur(v) {
-  const u = { id: v.id, v, gecmis: [], izNokta: [], goster: [v.enlem, v.boylam], taban: null, ofset: [0, 0], gecisMs: 900, aci: v.yon_deg || 0 };
+  const u = { id: v.id, v, gecmis: [], izNokta: [], goster: [v.enlem, v.boylam], taban: null, ofset: [0, 0], gecisMs: 900,
+              aci: v.yon_deg || 0, renkNo: renkAta(v.id), sekil: sekilSec(v) };
   if (harita) {
-    u.marker = L.marker([v.enlem, v.boylam], { keyboard: false, icon: L.divIcon({
-      className: "ucak-ikon", iconSize: [34, 34], iconAnchor: [17, 17],
-      html: `<div class="ucak"><span class="hale"></span>${UCAK_SVG}<span class="etiket"></span></div>` }) }).addTo(K.ucak);
+    u.marker = L.marker([v.enlem, v.boylam], { keyboard: false, icon: ikonYap(u) }).addTo(K.ucak);
     u.marker.on("click", e => { L.DomEvent.stopPropagation(e); seciliYap(u.id); });
     u.el = u.marker.getElement() && u.marker.getElement().firstElementChild;
-    u.iz = L.polyline([], { renderer: K.izCizici, weight: 2, opacity: .45, interactive: false, lineCap: "round", lineJoin: "round" }).addTo(K.iz);
+    u.iz = L.polyline([], { renderer: K.izCizici, weight: 2.5, opacity: .8, interactive: false, lineCap: "round", lineJoin: "round" }).addTo(K.iz);
   }
   return u;
 }
@@ -366,6 +496,7 @@ function ucakSil(id) {
   const u = S.ucaklar.get(id);
   if (!u) return;
   for (const k of ["marker", "iz", "hayalet", "bag", "bagEtiket"]) if (u[k]) u[k].remove();
+  renkBirak(u.renkNo);
   S.ucaklar.delete(id);
   if (S.secili === id) { if (S.sim.acik && S.sim.id === id) { bildir("Simülasyondaki uçak menzilden çıktı.", "uyari"); simKapat(false); } seciliYap(null); }
 }
@@ -393,15 +524,26 @@ function ucakGuncelle(u, v, simdi) {
 }
 
 function ucakStil(u) {
-  const v = u.v, el = u.el;
+  const v = u.v;
+  // kategori sonradan gelirse şekli güncelle
+  const sekil = sekilSec(v);
+  if (u.marker && sekil !== u.sekil) {
+    u.sekil = sekil;
+    u.marker.setIcon(ikonYap(u));
+    u.el = u.marker.getElement() && u.marker.getElement().firstElementChild;
+  }
+  const el = u.el;
   if (!el) return;
-  const secili = S.secili === u.id;
-  el.className = `ucak ${v.durum}${secili ? " secili" : ""}${v.sahte ? " sahte" : ""}`;
-  el.querySelector(".govde").style.transform = `rotate(${u.aci}deg)`;
-  el.querySelector(".etiket").innerHTML = `${esc(ucakAdi(v))}<small>${v.irtifa_ft != null ? "FL" + Math.round(v.irtifa_ft / 100) : ""}</small>`;
-  const renk = v.durum === "supheli" ? RENK.alarm : v.durum === "normal" ? RENK["ucak-normal"] : RENK["ucak-bekle"];
-  if (u.iz) u.iz.setStyle({ color: renk, opacity: secili ? .95 : v.durum === "supheli" ? .8 : .4, weight: secili ? 3 : 2 });
-  if (u.marker) u.marker.setZIndexOffset(secili ? 1000 : v.durum === "supheli" ? 600 : v.sahte ? 500 : 0);
+  const secili = S.secili === u.id, renk = ucakRengi(u);
+  const acil = v.detay && ACIL_SQUAWK[v.detay.squawk];
+  el.className = `ucak ${v.durum}${secili ? " secili" : ""}${v.sahte ? " sahte" : ""}${acil ? " acil" : ""}`;
+  el.style.setProperty("--ucak-renk", renk);
+  el.querySelector(".govde").style.transform = SEKIL[u.sekil].donmez ? "" : `rotate(${u.aci}deg)`;
+  const durumAd = { normal: "doğrulandı", izleniyor: "kanıt toplanıyor", supheli: "şüpheli" }[v.durum];
+  el.querySelector(".etiket").innerHTML = `<i class="d ${v.durum}" title="${durumAd}"></i>${esc(ucakAdi(v))}` +
+    `<small>${v.irtifa_ft != null ? "FL" + Math.round(v.irtifa_ft / 100) : ""}${acil ? " · " + acil : ""}</small>`;
+  if (u.iz) u.iz.setStyle({ color: renk, opacity: secili ? 1 : .8, weight: secili ? 3.5 : 2.5 });
+  if (u.marker) u.marker.setZIndexOffset(secili ? 1000 : v.durum === "supheli" || acil ? 600 : v.sahte ? 500 : 0);
 }
 
 function ucaklarIsle(m) {
@@ -417,6 +559,9 @@ function ucaklarIsle(m) {
     ucakGuncelle(u, v, simdi);
   }
   for (const id of Array.from(S.ucaklar.keys())) if (!gorulen.has(id)) ucakSil(id);
+  etiketGorunurlugu();
+  S.konumsuz = m.konumsuz || [];
+  konumsuzCiz();
   const tb = $("#tekrarBilgi");
   tb.hidden = !m.tekrar;
   if (m.tekrar) tb.textContent = `Kayıt oynatılıyor · ${tarihTr(m.tekrar.gun)} ${m.tekrar.saat_utc} UTC`;
@@ -452,10 +597,16 @@ function listeCiz() {
   if (bos) bos.remove();
   const mevcut = new Map($$("li[data-id]", ul).map(li => [li.dataset.id, li]));
   liste.forEach((v, i) => {
-    const alt = [v.kategori_adi, v.irtifa_ft != null ? `${sayi(v.irtifa_ft * 0.3048, 0)} m` : null].filter(Boolean).join(" · ");
-    const sag = v.durum === "izleniyor" ? `<small>kanıt ${v.n || 0}/${S.model ? S.model.min_satir : 6}</small>` : `<small>|z| ${sayi(Math.abs(v.z), 1)}</small>`;
-    const html = `<span class="nokta"></span><span class="ad"><b>${esc(ucakAdi(v))}</b>${v.sahte ? '<span class="sahte-rozet">SİMÜLASYON</span>' : ""}<small>${esc(alt)}</small></span>` +
-      `<span class="sag sayi">${sayi(v.mesafe_km, 0)} km${sag}</span>`;
+    const u = S.ucaklar.get(v.id);
+    const hex = !v.gizli && v.cagri ? ` <span class="hex">${esc(String(v.id).toUpperCase())}</span>` : "";
+    const alt = [havayolu(v.cagri) || v.kategori_adi, v.detay && v.detay.t, v.irtifa_ft != null ? `${sayi(v.irtifa_ft * 0.3048, 0)} m` : null,
+                 v.detay && v.detay.squawk ? `sq ${v.detay.squawk}` : null].filter(Boolean).join(" · ");
+    const durum = v.durum === "izleniyor"
+      ? `<small class="cip bekle">kanıt ${v.n || 0}/${S.model ? S.model.min_satir : 6}</small>`
+      : v.durum === "supheli" ? '<small class="cip alarm">şüpheli</small>' : '<small class="cip tamam">doğrulandı</small>';
+    const html = `<span class="nokta" style="background:${ucakRengi(u)}"></span><span class="ad"><b>${esc(ucakAdi(v))}</b>${hex}` +
+      `${v.sahte ? '<span class="sahte-rozet">SİMÜLASYON</span>' : ""}<small>${esc(alt)}</small></span>` +
+      `<span class="sag sayi">${sayi(v.mesafe_km, 0)} km${durum}</span>`;
     let li = mevcut.get(v.id);
     if (!li) { li = document.createElement("li"); li.dataset.id = v.id; }
     mevcut.delete(v.id);
@@ -466,6 +617,21 @@ function listeCiz() {
   });
   for (const li of mevcut.values()) li.remove();
 }
+// sinyali alınan ama konum bildirmeyen uçaklar (haritada gösterilemez)
+function konumsuzCiz() {
+  const L2 = (S.konumsuz || []).slice().sort((a, b) => (b.rssi ?? -99) - (a.rssi ?? -99));
+  $("#konumsuzBaslik").hidden = !L2.length || S.mod.mod !== "ucak";
+  $("#konumsuzSayi").textContent = L2.length;
+  $("#konumsuzListe").innerHTML = S.mod.mod !== "ucak" ? "" : L2.map(v => {
+    const ad = v.cagri || (v.gizli ? "#" + String(v.id).slice(0, 6).toUpperCase() : String(v.id).toUpperCase());
+    const hex = !v.gizli && v.cagri ? ` <span class="hex">${esc(String(v.id).toUpperCase())}</span>` : "";
+    const alt = [havayolu(v.cagri), v.irtifa_ft != null ? `${sayi(v.irtifa_ft * 0.3048, 0)} m` : null,
+                 v.squawk ? `sq ${v.squawk}` : null, v.mesaj != null ? `${sayi(v.mesaj, 0)} mesaj` : null].filter(Boolean).join(" · ");
+    return `<li class="konumsuz"><span class="nokta"></span><span class="ad"><b>${esc(ad)}</b>${hex}<small>${esc(alt || "konum yok")}</small></span>` +
+      `<span class="sag sayi">${sayi(v.rssi, 1)} dBFS<small>${v.seen != null ? `${sayi(v.seen, 0)} sn önce` : ""}</small></span></li>`;
+  }).join("");
+}
+
 $("#ucakListe").addEventListener("click", e => {
   const li = e.target.closest("li[data-id]");
   if (li) seciliYap(li.dataset.id, true);
@@ -504,6 +670,7 @@ function seciliKur() {
       <div><span>Hız</span><b id="sHiz" class="sayi"></b></div>
       <div><span>Yön</span><b id="sYon"></b></div>
     </div>
+    <details class="bilgi" open><summary>Uçak bilgileri</summary><div class="bilgi-izgara" id="sBilgi"></div></details>
     <div class="dogrulama">
       <h4>Sinyal doğrulaması</h4>
       <div class="karsilastir">
@@ -535,12 +702,18 @@ function seciliGuncelle() {
   const u = S.ucaklar.get(S.secili);
   if (!u || !$("#sAd")) return;
   const v = u.v, m = S.model || { esik: 3, min_satir: 6 };
-  $("#sAd").textContent = ucakAdi(v);
-  $("#sAlt").textContent = `${v.kategori_adi}${v.cagri ? "" : " · kimlik gizli (özet)"}`;
+  $("#sAd").innerHTML = `<span class="renk-isaret" style="background:${ucakRengi(u)}"></span>${esc(ucakAdi(v))}`;
+  $("#sAlt").textContent = [havayolu(v.cagri), `${SEKIL[u.sekil].ad} · ${v.kategori_adi}`, v.gizli ? "kayıttan: kimlik özet" : ulke(v.id)]
+    .filter(Boolean).join(" · ");
+  $("#sBilgi").innerHTML = bilgiSatirlari(v).map(([ad, deger, sinif]) =>
+    `<div class="${sinif || ""}"><span>${esc(ad)}</span><b>${esc(deger)}</b></div>`).join("");
   $("#sMesafe").textContent = `${sayi(v.mesafe_km, 1)} km`;
   $("#sIrtifa").textContent = v.irtifa_ft != null ? `${sayi(v.irtifa_ft * 0.3048, 0)} m` : "—";
   $("#sHiz").textContent = v.hiz_kt != null ? `${sayi(v.hiz_kt * 1.852, 0)} km/sa` : "—";
-  $("#sYon").textContent = v.yon_deg != null ? yonAdi(v.yon_deg) : "—";
+  // dar kutuya sığsın: kısaltma + derece (tam adı imleç üstünde)
+  const KISA = ["K", "KD", "D", "GD", "G", "GB", "B", "KB"];
+  $("#sYon").textContent = v.yon_deg != null ? `${KISA[Math.round((((v.yon_deg % 360) + 360) % 360) / 45) % 8]} · ${sayi(v.yon_deg, 0)}°` : "—";
+  $("#sYon").title = v.yon_deg != null ? yonAdi(v.yon_deg) : "";
   $("#sBek").innerHTML = v.beklenen != null ? `${sayi(v.beklenen, 1)}<small>dBFS</small>` : "—";
   $("#sOlc").innerHTML = v.rssi != null ? `${sayi(v.rssi, 1)}<small>dBFS</small>` : "—";
   const fark = $("#sFark");
@@ -560,6 +733,46 @@ function seciliGuncelle() {
   karar.textContent = kararMetni(v, m);
   $("#sSim").hidden = !!v.sahte || (S.sim.acik && S.sim.id === v.id);
   rssiGrafik(u);
+}
+
+// tar1090'daki ayrıntı paneline benzer: readsb'nin verdiği her alan (yalnızca canlı gösterilir, kaydedilmez)
+function bilgiSatirlari(v) {
+  const d = v.detay || {};
+  const ft = x => (x == null || !Number.isFinite(+x) ? null : `${sayi(x, 0)} ft · ${sayi(x * 0.3048, 0)} m`);
+  const kt = x => (x == null ? null : `${sayi(x, 0)} kt · ${sayi(x * 1.852, 0)} km/sa`);
+  const derece = x => (x == null ? null : `${sayi(x, 0)}° (${yonAdi(x)})`);
+  const kaynak = { adsb_icao: "ADS-B", adsb_icao_nt: "ADS-B (transponder dışı)", adsr_icao: "ADS-R", tisb_icao: "TIS-B",
+                   tisb_trackfile: "TIS-B", mlat: "MLAT", mode_s: "Mode S (konum yok)", adsb_other: "ADS-B (anonim)" }[d.type] || d.type;
+  const satir = [
+    ["Çağrı adı", v.cagri || null],
+    ["ICAO adresi", v.gizli ? null : String(v.id).toUpperCase()],
+    ["Squawk", d.squawk ? (ACIL_SQUAWK[d.squawk] || d.squawk) : null, ACIL_SQUAWK[d.squawk] ? "acil" : ""],
+    ["Havayolu", havayolu(v.cagri)],
+    ["Kayıt ülkesi", v.gizli ? null : ulke(v.id)],
+    ["Tescil", d.r || null], ["Tip kodu", d.t || null], ["Model", d.desc || null], ["İşletmeci", d.ownOp || null],
+    ["Askerî", d.askeri ? "evet (veritabanına göre)" : null],
+    ["Kategori", v.kategori ? `${v.kategori} · ${v.kategori_adi}` : null],
+    ["Barometrik irtifa", v.yerde ? "yerde" : ft(v.irtifa_baro_ft)],
+    ["GPS irtifası", ft(v.irtifa_geo_ft)],
+    ["Seçili irtifa", ft(d.nav_altitude_mcp ?? d.nav_altitude_fms)],
+    ["QNH", d.nav_qnh != null ? `${sayi(d.nav_qnh, 1)} hPa` : null],
+    ["Dikey hız", v.dikey != null ? `${isaretli(v.dikey, 0)} ft/dk` : null],
+    ["Yer hızı", kt(v.hiz_kt)], ["Gösterge hızı (IAS)", kt(d.ias)], ["Gerçek hava hızı (TAS)", kt(d.tas)],
+    ["Mach", d.mach != null ? sayi(d.mach, 3) : null],
+    ["Rota", derece(v.yon_deg)], ["Burun yönü", derece(d.true_heading ?? d.mag_heading)],
+    ["Seçili rota", d.nav_heading != null ? `${sayi(d.nav_heading, 0)}°` : null],
+    ["Yatış açısı", d.roll != null ? `${sayi(d.roll, 1)}°` : null],
+    ["Rüzgâr", d.ws != null ? `${sayi(d.wd, 0)}° yönünden ${sayi(d.ws, 0)} kt` : null],
+    ["Dış hava sıcaklığı", d.oat != null ? `${sayi(d.oat, 0)} °C` : null],
+    ["Konum kaynağı", kaynak || null],
+    ["ADS-B sürümü", d.version != null ? `v${d.version}` : null],
+    ["NIC / NACp / SIL", v.nic != null || d.nac_p != null ? `${v.nic ?? "—"} / ${d.nac_p ?? "—"} / ${d.sil ?? "—"}` : null],
+    ["Mesaj sayısı", d.messages != null ? sayi(d.messages, 0) : null],
+    ["Son mesaj", d.seen != null ? `${sayi(d.seen, 1)} sn önce` : null],
+    ["Sinyal (RSSI)", v.rssi != null ? `${sayi(v.rssi, 1)} dBFS` : null],
+    ["Acil durum", d.emergency && d.emergency !== "none" ? d.emergency : null, "acil"],
+  ];
+  return satir.filter(([, x]) => x != null && x !== "").map(([a, b, c]) => [a, String(b), c]);
 }
 
 function kararMetni(v, m) {
@@ -645,8 +858,8 @@ function simCiz() {
   }
   S.sim.calisiyor = false;
   alan.innerHTML = `<div class="kart sim-kart">
-    <header><span class="rozet">Simülasyon · yalnızca yazılımda</span><h2>Sahte konum dene</h2>
-      <p>${esc(ucakAdi(u.v))} uçağının bildirdiği konum yazılımda kaydırılır; antende ölçülen sinyal gerçek kalır. Hiçbir radyo yayını yapılmaz.</p></header>
+    <header><span class="rozet">Simülasyon · yalnızca yazılımda</span><h2>Sahte konum dene: ${esc(ucakAdi(u.v))}</h2>
+      <p>Bildirilen konum yazılımda kaydırılır, ölçülen sinyal gerçek kalır. Yayın yapılmaz.</p></header>
     <div class="sim-adim"><b><i>1</i>Ne kadar kaydırılsın?</b>
       <div class="secimler" id="simKm">${[10, 25, 50, 100].map(k => `<button type="button" data-km="${k}">${k} km</button>`).join("")}</div>
       <input type="range" class="kaydirici" id="simKmAralik" min="5" max="150" step="5" aria-label="Kaydırma mesafesi">
@@ -712,17 +925,18 @@ function simFormGuncelle() {
   $("#pusulaUc").setAttribute("cx", ix); $("#pusulaUc").setAttribute("cy", iy);
   $("#pusulaIst").setAttribute("cx", sx); $("#pusulaIst").setAttribute("cy", sy);
   $("#yonAciklama").innerHTML = {
-    uzaga: "<b>Uzağa:</b> uçak, istasyondan daha uzakta olduğunu söyler. Model daha zayıf sinyal bekler ama sinyal güçlü gelir.",
-    yakina: "<b>Yakına:</b> uçak, daha yakında olduğunu söyler. Model daha güçlü sinyal bekler ama sinyal zayıf gelir.",
-    yana: "<b>Yana:</b> istasyona uzaklık pek değişmez, beklenen sinyal de az değişir. Yakalaması en zor durum budur.",
-    serbest: `<b>Serbest:</b> pusulayı sürükleyin. Şu an ${yonAdi(yon)} (${sayi(yon, 0)}°).`,
-  }[S.sim.yonMod] + '<br><span style="color:var(--vurgu)">●</span> istasyonun yönü';
+    uzaga: "Daha uzakta olduğunu söyler; sinyal beklenenden <b>güçlü</b> gelir.",
+    yakina: "Daha yakında olduğunu söyler; sinyal beklenenden <b>zayıf</b> gelir.",
+    yana: "Uzaklık pek değişmez; yakalaması <b>en zor</b> durum.",
+    serbest: "Pusulayı sürükleyerek yön seçin.",
+  }[S.sim.yonMod] + `<span class="yon-deger">${yonAdi(yon)} · ${sayi(yon, 0)}°</span>` +
+    '<span class="yon-lejant"><span style="color:var(--vurgu)">●</span> istasyon yönü</span>';
   const ist = S.durum.istasyon;
   const [hl, hn] = kaydir(u.v.enlem, u.v.boylam, S.sim.km, yon);
   const [d2] = mesafeAz(ist.enlem, ist.boylam, hl, hn);
-  $("#simOnizleme").innerHTML = `Bildirilen uzaklık <b>${sayi(u.v.mesafe_km, 0)} km → ${sayi(d2, 0)} km</b> olacak. ` +
-    (S.sim.rampa ? "Konum 30 saniye boyunca yavaşça kayacak." : "Konum tek adımda sıçrayacak.") +
-    ` Model en az ${S.model ? S.model.min_satir : 6} yeni ölçüm topladıktan sonra karar verir.`;
+  $("#simOnizleme").innerHTML = `Uzaklık <b>${sayi(u.v.mesafe_km, 0)} → ${sayi(d2, 0)} km</b> · ` +
+    (S.sim.rampa ? "30 sn'de kayar" : "tek adımda sıçrar") +
+    ` · karar için ≥${S.model ? S.model.min_satir : 6} ölçüm (~30 sn)`;
 }
 
 async function simBaslat() {
@@ -766,7 +980,7 @@ function simHaritaKare(t) {
       if (!u.hayalet) {
         u.hayalet = L.marker(gercek, { interactive: false, keyboard: false, zIndexOffset: 400, icon: L.divIcon({
           className: "hayalet-ikon", iconSize: [34, 34], iconAnchor: [17, 17],
-          html: `<div class="ucak hayalet">${UCAK_SVG}<span class="etiket">Gerçek konum</span></div>` }) }).addTo(K.sim);
+          html: `<div class="ucak hayalet" style="width:34px;height:34px">${sekilSvg(u.sekil).replace("<svg", '<svg style="width:26px;height:26px"')}<span class="etiket">Gerçek konum</span></div>` }) }).addTo(K.sim);
         u.bag = L.polyline([gercek, u.goster], { color: RENK.alarm, weight: 2.5, opacity: .9, className: "kayma-cizgi", interactive: false }).addTo(K.sim);
         u.bagEtiket = L.marker(gercek, { interactive: false, keyboard: false, zIndexOffset: 700,
           icon: L.divIcon({ className: "metin-ikon", iconSize: [0, 0], html: '<span class="kayma-etiket"></span>' }) }).addTo(K.sim);
@@ -790,7 +1004,7 @@ function simHaritaKare(t) {
       K.onizleme = [
         L.polyline([u.goster, hedef], { color: RENK.alarm, weight: 2, opacity: .7, dashArray: "4 7", interactive: false }).addTo(K.sim),
         L.marker(hedef, { interactive: false, keyboard: false, icon: L.divIcon({ className: "hayalet-ikon", iconSize: [34, 34], iconAnchor: [17, 17],
-          html: `<div class="ucak hedef">${UCAK_SVG}<span class="etiket">Bildirilecek konum</span></div>` }) }).addTo(K.sim),
+          html: `<div class="ucak hedef" style="width:34px;height:34px">${sekilSvg(u.sekil).replace("<svg", '<svg style="width:26px;height:26px"')}<span class="etiket">Bildirilecek konum</span></div>` }) }).addTo(K.sim),
       ];
     }
     K.onizleme[0].setLatLngs([u.goster, hedef]);

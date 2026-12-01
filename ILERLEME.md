@@ -113,7 +113,18 @@ Bunlar sohbette netleşmedi; bilen biri doldursun:
   - Harita: CARTO karoları artık API anahtarı istiyor. OpenStreetMap karoları kullanılıyor, koyu temada CSS filtresiyle karartılıyor.
   - Kayıt tekrarında sahte konum testi: 37 km'deki uçak 50 km uzağa kaydırıldı. Model 30 sn'de (karar için gereken en kısa süre) yakaladı, |z| = 7,6. Formül |z| = 2,5'te kaldı, yakalayamadı.
   - Veride aynı anda görünen uçak sayısı az (ortalama ~1–5); sunumda bu normal.
-- Pi'ye Ethernet ile bağlanırken ICS servisinin kapalı olduğu görüldü. Pi bu durumda IPv4 almıyor, ama IPv6 yerel adresiyle (`fe80::...%<arayüz>`) erişilebiliyor.
+- Pi'ye Ethernet ile bağlanırken ICS servisinin kapalı olduğu görüldü.
+
+### Hafta 9 (30 Kasım – 6 Aralık): Pi'de arayüz, okulda test
+- **Veri toplama bitti.** Oturum 1: 2–22 Kasım (21 gün). `rf-logger` durduruldu; `rf-uploader.timer` hâlâ açık (kalan günleri yükler). Pi okula taşındı.
+- Arayüz Pi'ye kuruldu (`rf-arayuz`, port 8080). Model Pi'de **LiteRT int8** ile çalışıyor, uçak başına çıkarım **~0,15 ms**. sudoers kuralı eklendi (readsb start/stop, rf-arayuz restart). Bilgisayarın SSH anahtarı Pi'ye eklendi.
+- Okulda (bina içi) ölçüm: dakikada ~650 mesaj (balkonda ~2.245), gürültü −42 dBFS, son 15 dk en uzak konum 95 km. Uçakların az ve çoğunlukla yakında görünmesinin nedeni bina zayıflatması; kazanç zaten 49,6 dB. Konum bildirmeyen ama duyulan uçaklar artık listede "Konumu bilinmeyen" bölümünde.
+- Arayüz değişiklikleri (kullanıcı isteği):
+  - Kimlik gizleme kalktı. Çağrı adı, ICAO adresi, squawk, havayolu (çağrı adından), kayıt ülkesi (ICAO adresinden), irtifalar, IAS/TAS/Mach, burun yönü, seçili irtifa/rota, QNH, rüzgâr, dış sıcaklık, NIC/NACp/SIL ve mesaj sayısı canlı gösteriliyor; hiçbiri kaydedilmiyor.
+  - readsb'de uçak veritabanı yok, bu yüzden tescil ve tip boş gelir.
+  - Her uçağa kimliğinden türetilen, ekranda çakışmayan canlı bir renk veriliyor. Uçaklar koyu kontur ve gölgeyle haritadan ayrılıyor. Önceki açık mavi ve gri tonlar harita üstünde seçilmiyordu.
+  - Uçağın şekli kategorisine göre değişiyor: jet, geniş gövde, bölgesel jet, pervaneli, yüksek performans, helikopter, planör, balon, İHA, yer aracı.
+  - Durum renkten ayrıldı: şüpheli uçağa kırmızı nabız halkası ve kırmızı etiket; etikette durum noktası. Pi bu durumda IPv4 almıyor, ama IPv6 yerel adresiyle (`fe80::...%<arayüz>`) erişilebiliyor.
 
 ## 5. Bilinen tuzaklar
 

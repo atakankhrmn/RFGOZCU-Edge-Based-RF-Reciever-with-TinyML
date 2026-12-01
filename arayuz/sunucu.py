@@ -66,6 +66,7 @@ class Uygulama:
         self.mod = ModYoneticisi(self.don, self.yayinla, self.cihazlar, self.aircraft_taze)
         self.readsb = None
         self.sudo = None              # readsb'yi şifresiz durdurma izni (mod geçişi için şart)
+        self.kaydedici = None         # rf-logger açık mı (veri toplama sürüyor mu)
         self.gorevler = []
 
     async def sudo_kontrol(self):
@@ -110,7 +111,8 @@ class Uygulama:
         return {"tip": "durum", "kaynak": self.kaynak.ad, "donanim": self.don.ad,
                 "istasyon": self.ist_ham, "istasyon_kaynak": self.ist_kaynak,
                 "istasyon_tamam": self.takip.istasyon is not None, "model": self.model.ozet(),
-                "readsb": self.readsb, "sudo": self.sudo, "sicaklik": sicaklik, "istemci": len(self.istemciler),
+                "readsb": self.readsb, "sudo": self.sudo, "kaydedici": self.kaydedici,
+                "sicaklik": sicaklik, "istemci": len(self.istemciler),
                 "otomatik_donus_s": OTOMATIK_DONUS_S, "mod_adlari": MOD_ADLARI,
                 "secenekler": {"hizlar": GECERLI_HIZLAR, "kazanclar": GECERLI_KAZANCLAR, "sureler": SURELER},
                 "tekrar": self.kaynak.bilgi() if self.kaynak.ad == "tekrar" else None}
@@ -126,9 +128,14 @@ class Uygulama:
                 if self.don.ad == "simule" and not self.don._readsb:
                     liste, taze = [], False
                 self.takip.guncelle(time.time(), liste)
-                konumlu = sum(1 for u in liste if u.get("lat") is not None and u.get("lon") is not None)
+                # sinyali alınan ama konum bildirmeyen uçaklar (tar1090 tablosundaki gibi listelenir)
+                konumsuz = [{"id": u["hex"], "cagri": (u.get("cagri") or "").strip(), "kategori": u.get("category") or "",
+                             "irtifa_ft": u.get("alt_baro"), "rssi": u.get("rssi"), "gizli": bool(u.get("gizli")),
+                             "squawk": (u.get("detay") or {}).get("squawk"),
+                             "mesaj": (u.get("detay") or {}).get("messages"), "seen": (u.get("detay") or {}).get("seen")}
+                            for u in liste if u.get("lat") is None or u.get("lon") is None]
                 await self.yayinla({"tip": "ucaklar", "t": time.time(), "taze": taze,
-                                    "ham": len(liste), "konumlu": konumlu,
+                                    "ham": len(liste), "konumlu": len(liste) - len(konumsuz), "konumsuz": konumsuz,
                                     "liste": self.takip.liste(),
                                     "tekrar": self.kaynak.bilgi() if self.kaynak.ad == "tekrar" else None,
                                     "cikarim_us": self.model.ozet()["cikarim_us"]})
@@ -139,6 +146,7 @@ class Uygulama:
         while True:
             try:
                 self.readsb = await self.don.readsb_aktif()
+                self.kaydedici = await self.don.servis_aktif("rf-logger")
                 await self.yayinla(self.durum())
                 if (self.mod.mod != "ucak" and not self.mod.gecis and not self.istemciler
                         and time.time() - self.istemci_yok_bas > OTOMATIK_DONUS_S):

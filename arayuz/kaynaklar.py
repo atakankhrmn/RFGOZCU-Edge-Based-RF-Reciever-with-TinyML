@@ -22,11 +22,67 @@ def _f(v):
         return None
 
 
+# tar1090'daki gibi ayrıntı panelinde gösterilen alanlar (yalnızca canlı gösterilir, kaydedilmez)
+DETAY_ALANLARI = ("squawk", "emergency", "r", "t", "desc", "ownOp", "year", "ias", "tas", "mach",
+                  "true_heading", "mag_heading", "geom_rate", "nav_altitude_mcp", "nav_altitude_fms",
+                  "nav_heading", "nav_qnh", "oat", "tat", "ws", "wd", "nac_p", "nac_v", "sil", "sil_type",
+                  "gva", "sda", "nic_baro", "version", "messages", "seen", "type", "mlat", "tisb", "alert",
+                  "spi", "roll", "track_rate")
+
+
+class TipVeritabani:
+    """tar1090'ın kendi uçak veritabanı (html/db-*/): ICAO adresi → tescil, tip kodu, model adı.
+
+    Dosyalar ICAO adresinin ilk karakterlerine göre bölünmüştür (4.js, 40.js ...); bir dosyada
+    adres yoksa "children" listesi bir alt dosyayı gösterir (tar1090'daki arama ile aynı).
+    Dosyalar gzip'li olabilir. Yüklenen dosyalar bellekte tutulur; hiçbir şey diske yazılmaz.
+    """
+
+    def __init__(self, kok="/usr/local/share/tar1090/html"):
+        klasorler = sorted(Path(kok).glob("db-*"), key=lambda p: p.stat().st_mtime) if Path(kok).exists() else []
+        self.klasor = klasorler[-1] if klasorler else None
+        self.dosyalar = {}
+        self.sonuc = {}
+
+    def _dosya(self, ad):
+        if ad not in self.dosyalar:
+            try:
+                ham = (self.klasor / f"{ad}.js").read_bytes()
+                if ham[:2] == b"\x1f\x8b":
+                    ham = gzip.decompress(ham)
+                self.dosyalar[ad] = json.loads(ham)
+            except (OSError, ValueError):
+                self.dosyalar[ad] = {}
+        return self.dosyalar[ad]
+
+    def bul(self, hex_):
+        if not self.klasor:
+            return None
+        icao = hex_.upper().lstrip("~")
+        if icao in self.sonuc:
+            return self.sonuc[icao]
+        bulunan = None
+        for duzey in range(1, len(icao)):
+            anahtar, kalan = icao[:duzey], icao[duzey:]
+            veri = self._dosya(anahtar)
+            if kalan in veri:
+                k = veri[kalan]
+                bulunan = {"r": k[0] or None, "t": k[1] or None,
+                           "askeri": bool(int(k[2] or "0", 16) & 1) if len(k) > 2 and k[2] else False,
+                           "desc": k[3] if len(k) > 3 else None}
+                break
+            if icao[:duzey + 1] not in (veri.get("children") or []):
+                break
+        self.sonuc[icao] = bulunan
+        return bulunan
+
+
 class CanliKaynak:
     ad = "canli"
 
     def __init__(self, yol="/run/readsb/aircraft.json"):
         self.yol = Path(yol)
+        self.db = TipVeritabani()
 
     def oku(self):
         try:
@@ -39,12 +95,19 @@ class CanliKaynak:
             if u.get("seen", 99) > 60 or "hex" not in u:
                 continue
             alt = u.get("alt_baro")
+            detay = {k: u[k] for k in DETAY_ALANLARI if k in u}
+            kayit = self.db.bul(u["hex"])
+            if kayit:                               # readsb'de veritabanı yok; tar1090'ınkini kullan
+                for k, v in kayit.items():
+                    if v and not detay.get(k):
+                        detay[k] = v
             liste.append({
                 "hex": u["hex"], "cagri": u.get("flight", ""), "lat": u.get("lat"), "lon": u.get("lon"),
                 "alt_baro": None if alt == "ground" else alt, "alt_geom": u.get("alt_geom"),
                 "yerde": alt == "ground", "gs": u.get("gs"), "track": u.get("track"),
                 "baro_rate": u.get("baro_rate", u.get("geom_rate")), "rssi": u.get("rssi"),
                 "category": u.get("category", ""), "seen_pos": u.get("seen_pos", 99), "nic": u.get("nic"),
+                "detay": detay,
             })
         return simdi, liste, time.time() - simdi < 10
 
@@ -122,6 +185,8 @@ class TekrarKaynak:
                 "alt_baro": _f(r["irtifa_baro_ft"]), "alt_geom": _f(r["irtifa_geo_ft"]), "yerde": False,
                 "gs": gs, "track": trk, "baro_rate": _f(r["dikey_hiz_fpm"]), "rssi": _f(r["rssi_dbfs"]),
                 "category": r["kategori"], "seen_pos": dt, "nic": _f(r["nic"]),
+                "gizli": True,                      # kimlik tuzlu hash; gerçek ICAO yok
+                "detay": {"nac_p": _f(r["nac_p"]), "messages": _f(r["mesaj"]), "seen": round(dt, 1)},
             })
         return time.time(), liste, True
 

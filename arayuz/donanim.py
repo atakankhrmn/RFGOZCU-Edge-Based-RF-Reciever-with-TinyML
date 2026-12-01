@@ -137,6 +137,10 @@ class GercekDonanim:
         _, c = await self._komut("systemctl", "is-active", "readsb", zaman=10)
         return c == "active"
 
+    async def servis_aktif(self, ad):
+        _, c = await self._komut("systemctl", "is-active", ad, zaman=10)
+        return c == "active"
+
     async def sudo_izni(self):
         """readsb'yi şifresiz durdurma izni var mı? (komutu çalıştırmaz, yalnızca sorar)"""
         kod, _ = await self._komut("sudo", "-n", "-l", "/usr/bin/systemctl", "stop", "readsb", zaman=10)
@@ -278,6 +282,9 @@ class SimuleDonanim:
 
     async def sudo_izni(self):
         return True
+
+    async def servis_aktif(self, ad):
+        return False
 
     async def readsb(self, eylem):
         await asyncio.sleep(1.2)

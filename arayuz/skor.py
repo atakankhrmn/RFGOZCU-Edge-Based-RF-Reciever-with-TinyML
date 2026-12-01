@@ -161,7 +161,8 @@ class UcakTakip:
                      irtifa_geo_ft=_sayi(u.get("alt_geom")), hiz_kt=_sayi(u.get("gs")),
                      yon_deg=_sayi(u.get("track")), dikey=_sayi(u.get("baro_rate")),
                      rssi=_sayi(u.get("rssi")), nic=_sayi(u.get("nic")), yerde=yerde,
-                     seen_pos=_sayi(u.get("seen_pos")), son=simdi)
+                     seen_pos=_sayi(u.get("seen_pos")), son=simdi,
+                     detay=u.get("detay") or {}, gizli=bool(u.get("gizli")))
             sh = self.sahte.get(uid)
             if sh:
                 ilerleme = 1.0 if sh["rampa"] == 0 else _yumusak((simdi - sh["bas"]) / sh["rampa"])
@@ -251,7 +252,9 @@ class UcakTakip:
         sh = self.sahte.get(s["id"])
         d = {k: s.get(k) for k in ("id", "cagri", "kategori", "hiz_kt", "yon_deg", "dikey",
                                    "rssi", "beklenen", "beklenen_b", "fark", "fark_b", "z", "z_b", "n",
-                                   "durum", "mesafe_km", "azimut", "gercek", "kayma_km", "nic", "yerde")}
+                                   "durum", "mesafe_km", "azimut", "gercek", "kayma_km", "nic", "yerde",
+                                   "detay", "gizli", "irtifa_geo_ft")}
+        d["irtifa_baro_ft"] = s["irtifa_ft"]
         d["enlem"], d["boylam"] = round(s["enlem"], 5), round(s["boylam"], 5)
         # barometrik irtifa yoksa GPS (geometrik) irtifayı göster
         d["irtifa_ft"] = s["irtifa_ft"] if s["irtifa_ft"] is not None else (
