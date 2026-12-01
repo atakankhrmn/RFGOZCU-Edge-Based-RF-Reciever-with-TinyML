@@ -39,6 +39,7 @@ Mod değiştirebilmek için servisin `sudo -n systemctl stop|start readsb` çal�
 .\.venv\Scripts\python arayuz\sunucu.py --kaynak tekrar --veri logs --donanim simule
 ```
 
+- **`--kaynak ham`:** `kaydedici/ham_kayit.py`'nin Pi'de `~/rfgozcu/ham/` klasörüne yazdığı ham `aircraft.json` kaydını oynatır; ekran canlıdakiyle aynıdır (çağrı adı, ICAO, squawk). Varsayılan olarak en kalabalık saatten başlar; `--saat 17.5` ile başka saat. İstasyon olarak balkon (`config.yaml`) kullanılır. Bu kayıt gerçek kimlik içerir, Pi dışına çıkarılmaz.
 - **`--kaynak tekrar`:** `logs/` klasöründeki bir günü gerçek zamanlı oynatır. Varsayılan olarak en son günün en kalabalık saatinden başlar; başka bir gün için `--gun 2026-11-21`.
 - **`--donanim simule`:** readsb, rtl_sdr ve rtl_433'ü taklit eder. 433 MHz'de araba anahtarı ve sensör paketleri, spektrumda taşıyıcılar üretir. Bu sinyaller uydurmadır.
 
@@ -50,7 +51,7 @@ Tarayıcıda `http://127.0.0.1:8080` adresini açın. Ekranın üstündeki rozet
 |---|---|
 | `sunucu.py` | aiohttp, HTTP API, WebSocket yayını, otomatik dönüş |
 | `skor.py` | Model (LiteRT int8 ya da numpy), uçak takibi, 60 sn pencere z-skoru, sahte konum |
-| `kaynaklar.py` | `aircraft.json` (canlı) ve CSV tekrar kaynağı |
+| `kaynaklar.py` | `aircraft.json` (canlı), CSV tekrar ve ham kayıt tekrar kaynakları |
 | `donanim.py` | Mod yöneticisi, rtl_sdr/rtl_433 boruları, 433 MHz patlama yakalama, spektrum, simüle donanım |
 | `static/` | Tek sayfa arayüz (derleme adımı yok; harita için Leaflet ve OpenStreetMap internetten yüklenir) |
 | `rf-arayuz.service` | systemd birimi |

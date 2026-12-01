@@ -1,0 +1,14 @@
+[Unit]
+Description=RF Gözcü ham uçak kaydı (sunum için, 24 saat)
+After=readsb.service
+
+[Service]
+User=rfgozcu
+WorkingDirectory=/home/rfgozcu/rfgozcu/kaydedici
+ExecStart=/home/rfgozcu/rfgozcu/venv/bin/python ham_kayit.py --sure-saat 24
+# Süre dolunca 0 ile çıkar ve yeniden başlamaz; hata olursa yeniden dener
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

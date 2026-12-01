@@ -23,6 +23,10 @@ logs/
 *.csv.gz
 *.bin
 *.iq
+# Sunum için ham uçak kaydı: gerçek çağrı adı/ICAO içerir, yalnızca Pi'de durur, sunumdan sonra silinir
+ham/
+*.jsonl.gz
+BITIS
 # Küçük örnek veri paylaşmak isterseniz ornek_veri/ klasörüne koyun
 !ornek_veri/*.csv
 

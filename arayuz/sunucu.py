@@ -22,12 +22,25 @@ from aiohttp import web
 
 from donanim import (GECERLI_HIZLAR, GECERLI_KAZANCLAR, MOD_ADLARI, SURELER, CihazListesi,
                      GercekDonanim, ModYoneticisi, SimuleDonanim, spektrum_ayar_dogrula)
-from kaynaklar import CanliKaynak, TekrarKaynak
+from kaynaklar import CanliKaynak, HamTekrarKaynak, TekrarKaynak
 from skor import PROJE, Model, UcakTakip, oz
 
 ARAYUZ = Path(__file__).resolve().parent
 STATIK = ARAYUZ / "static"
 AYAR_DOSYASI = ARAYUZ / "ayar.yaml"          # gitignore'da: arayüzden girilen istasyon
+HAM_KLASOR = Path("~/rfgozcu/ham").expanduser()  # kaydedici/ham_kayit.py'nin klasörü
+
+
+def ham_kayit_suruyor():
+    """Ham kayıt sürüyor mu? Servis ya da arka plan süreci olarak başlatılmış olabilir; bu yüzden
+    BITIS zamanına ve son dosyanın 2 dk içinde yazılmış olmasına bakılır."""
+    try:
+        if time.time() >= float((HAM_KLASOR / "BITIS").read_text().split()[0]):
+            return False
+        son = max(d.stat().st_mtime for d in HAM_KLASOR.glob("*.jsonl.gz"))
+        return time.time() - son < 120
+    except (OSError, ValueError):
+        return False
 OTOMATIK_DONUS_S = 180
 ISTASYON_ALANLARI = ("enlem", "boylam", "zemin_rakimi_m", "anten_yerden_yukseklik_m")
 
@@ -59,6 +72,8 @@ class Uygulama:
         self.takip = UcakTakip(self.model, istasyon_hesapla(self.ist_ham))
         if a.kaynak == "tekrar":
             self.kaynak = TekrarKaynak(a.veri, gun=a.gun, baslangic_saat=a.saat)
+        elif a.kaynak == "ham":
+            self.kaynak = HamTekrarKaynak(a.veri, gun=a.gun, baslangic_saat=a.saat)
         else:
             self.kaynak = CanliKaynak(a.aircraft)
         self.don = SimuleDonanim() if a.donanim == "simule" else GercekDonanim()
@@ -78,6 +93,9 @@ class Uygulama:
     def _istasyon_bul(self):
         adaylar = [Path(self.a.istasyon)] if self.a.istasyon else [
             AYAR_DOSYASI, PROJE / "kaydedici" / "config.yaml", PROJE / "model" / "istasyon.yaml"]
+        if self.a.kaynak == "ham" and not self.a.istasyon:
+            # ham kayıt balkonda yapıldı: arayüzden girilmiş (ör. okul) konum değil, balkon kullanılmalı
+            adaylar = adaylar[1:] + adaylar[:1]
         for yol in adaylar:
             if yol.exists():
                 ham = istasyon_ham_oku(yol)
@@ -146,7 +164,8 @@ class Uygulama:
         while True:
             try:
                 self.readsb = await self.don.readsb_aktif()
-                self.kaydedici = await self.don.servis_aktif("rf-logger")
+                self.kaydedici = (await self.don.servis_aktif("rf-logger")
+                                  or ham_kayit_suruyor())
                 await self.yayinla(self.durum())
                 if (self.mod.mod != "ucak" and not self.mod.gecis and not self.istemciler
                         and time.time() - self.istemci_yok_bas > OTOMATIK_DONUS_S):
@@ -297,14 +316,17 @@ class Uygulama:
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--port", type=int, default=8080)
-    p.add_argument("--kaynak", choices=["canli", "tekrar"], default="canli")
+    p.add_argument("--kaynak", choices=["canli", "tekrar", "ham"], default="canli",
+                   help="ham: kaydedici/ham_kayit.py kaydını oynatır (--veri ~/rfgozcu/ham)")
     p.add_argument("--aircraft", default="/run/readsb/aircraft.json")
-    p.add_argument("--veri", default=str(PROJE / "logs"), help="tekrar kaynağı için CSV klasörü")
+    p.add_argument("--veri", help="tekrar için CSV klasörü (varsayılan logs) ya da ham kayıt klasörü (varsayılan ~/rfgozcu/ham)")
     p.add_argument("--gun", help="tekrar edilecek gün (YYYY-AA-GG); varsayılan en son gün")
     p.add_argument("--saat", type=float, help="tekrarın başlayacağı UTC saat; varsayılan en kalabalık saat")
     p.add_argument("--donanim", choices=["gercek", "simule"], default="gercek")
     p.add_argument("--istasyon", help="istasyon dosyası (varsayılan: ayar.yaml → kaydedici/config.yaml)")
     a = p.parse_args()
+    if a.veri is None:
+        a.veri = str(Path("~/rfgozcu/ham").expanduser()) if a.kaynak == "ham" else str(PROJE / "logs")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     u = Uygulama(a)
     log.info("Model: %s | kaynak: %s | donanım: %s | istasyon: %s", u.model.motor, u.kaynak.ad,

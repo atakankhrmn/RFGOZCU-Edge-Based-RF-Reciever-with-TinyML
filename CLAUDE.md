@@ -3,7 +3,7 @@
 Raspberry Pi üzerinde çalışan çok modlu RF alıcısı ve ADS-B sahte konum (spoofing) tespiti.
 Dokuz Eylül Üniversitesi, CME 4436 Basics of Internet of Things dönem projesi (Grup 9: Atakan Kahraman, Serkan Ayaşan, Alp Kaya; hoca Prof. Dr. Mehmet Hilal Özcanhan). Proje 05.10.2026'da başladı, 31.12.2026'da bitecek.
 
-Geçmiş, alınan kararlar, ölçümler ve güncel durum için `ILERLEME.md` dosyasını oku.
+Geçmiş, alınan kararlar, ölçümler ve güncel durum için `ILERLEME.md` dosyasını oku. Sunum hazırlığı, süren 24 saatlik ham kayıt ve sunum günü adımları `SUNUM.md`'de.
 
 ## Proje ne yapıyor?
 
@@ -118,7 +118,7 @@ Her zaman:
 
 - **`config.yaml`, `rclone.conf`, OAuth client secret ve istasyon koordinatları repoya, rapora ya da log çıktısına girmez.** `.gitignore` bunları kapsıyor; yeni bir gizli dosya eklersen oraya da ekle.
 - **Hiçbir RF yayını yapılmaz.** RTL-SDR yalnızca alıcıdır. Sahte ADS-B üretimi yalnızca kayıtlı veri üzerinde, yazılımda yapılır.
-- **Gerçek ICAO adresi, çağrı adı, squawk ve tescil kaydedilmez.** rtl_433 çıktısındaki cihaz `id` alanları da saklanmaz. Kumanda ve araç anahtarı kodları kaydedilip yeniden yayınlanmaz. (Arayüz, kullanıcının isteğiyle bu bilgileri tar1090 gibi **yalnızca canlı** gösterir, diske yazmaz; cihaz kimliğini süreç başına tuzla hash'ler; kumanda kodunu hiç göstermez.)
+- **Gerçek ICAO adresi, çağrı adı, squawk ve tescil kaydedilmez.** Tek istisna (kullanıcı kararı, 01.12.2026): sunum için balkonda 24 saatlik ham uçak kaydı (`kaydedici/ham_kayit.py` → Pi'de `~/rfgozcu/ham/`, oturum 2). Bu kayıt yalnızca Pi'de durur; Drive'a, repoya, rapora gitmez, sunumdan sonra silinir. Kayıt sürerken mod geçişi yapılmaz. rtl_433 çıktısındaki cihaz `id` alanları da saklanmaz. Kumanda ve araç anahtarı kodları kaydedilip yeniden yayınlanmaz. (Arayüz, kullanıcının isteğiyle bu bilgileri tar1090 gibi **yalnızca canlı** gösterir, diske yazmaz; cihaz kimliğini süreç başına tuzla hash'ler; kumanda kodunu hiç göstermez.)
 - **Arayüzdeki mod geçişi readsb'yi durdurur.** `rf-logger` açıksa başka moda geçmeden önce kullanıcıya sorulur; arayüz 3 dk boyunca kapalı kalırsa kendiliğinden uçak moduna döner.
 - Pi'de `sudo` şifre ister; Claude şifre girmez. `/etc/sudoers.d/rf-arayuz` yalnızca şu üç komuta şifresiz izin verir: `/usr/bin/systemctl start readsb`, `stop readsb`, `restart rf-arayuz`. Arayüz güncellemesi: dosyalar `scp` ile `~/rfgozcu/arayuz/`'a, sonra `sudo -n /usr/bin/systemctl restart rf-arayuz`.
 - Hava bandı, deniz telsizi ve AIS projenin parçası değildir; koda ya da rapora eklenmez.
