@@ -124,7 +124,9 @@ Bunlar sohbette netleşmedi; bilen biri doldursun:
   - readsb'de uçak veritabanı yok, bu yüzden tescil ve tip boş gelir.
   - Her uçağa kimliğinden türetilen, ekranda çakışmayan canlı bir renk veriliyor. Uçaklar koyu kontur ve gölgeyle haritadan ayrılıyor. Önceki açık mavi ve gri tonlar harita üstünde seçilmiyordu.
   - Uçağın şekli kategorisine göre değişiyor: jet, geniş gövde, bölgesel jet, pervaneli, yüksek performans, helikopter, planör, balon, İHA, yer aracı.
-  - Durum renkten ayrıldı: şüpheli uçağa kırmızı nabız halkası ve kırmızı etiket; etikette durum noktası. Pi bu durumda IPv4 almıyor, ama IPv6 yerel adresiyle (`fe80::...%<arayüz>`) erişilebiliyor.
+  - Durum renkten ayrıldı: şüpheli uçağa kırmızı nabız halkası ve kırmızı etiket; etikette durum noktası.
+- **433 MHz modu Pi'de denendi (01.12.2026).** rtl_sdr → rtl_433 (stdin) borusu çalışıyor ("Test mode active. Reading samples from file: <stdin>"). Dalga ekranı araba anahtarı paketini yakaladı (364 ms, 243 darbe, −14,9 dBFS), ama rtl_433 çözmedi. Doğrudan rtl_433 ve `-A` analiz modu testlerinde de paket görünmedi; o sürelerde anahtara basılıp basılmadığı kesinleşmedi. Kullanıcı isteğiyle ek test yapılmadı. Olası neden: anahtarın protokolü rtl_433'te yok (çoğu araba anahtarı rolling code). İleride: çözülemeyen paketler için "Tanınmayan verici" kartı (modülasyon/darbe süresi, kod yok).
+  - Düzeltmeler: rtl_433 `stdbuf -oL` ile satır tamponlu (boruda paketler gecikmesin), `-F log:/dev/stderr` ile mesajları servis günlüğünde, çözülen paketlerin yalnızca model adı günlükte. Servis kapanırken readsb başlatma isteği en fazla 3 sn beklenir (systemd sıralaması yüzünden 30 sn kilitleniyordu). Pi bu durumda IPv4 almıyor, ama IPv6 yerel adresiyle (`fe80::...%<arayüz>`) erişilebiliyor.
 
 ## 5. Bilinen tuzaklar
 

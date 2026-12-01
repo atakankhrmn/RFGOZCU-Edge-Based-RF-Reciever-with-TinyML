@@ -13,6 +13,7 @@ Hiçbir modda RF yayını yapılmaz; RTL-SDR yalnızca alıcıdır.
 import asyncio
 import hashlib
 import json
+import logging
 import math
 import os
 import time
@@ -20,6 +21,7 @@ from collections import deque
 
 import numpy as np
 
+log = logging.getLogger("arayuz")
 BLOK_S = 0.1
 FREK_433 = 433_920_000
 HIZ_433 = 250_000
@@ -36,13 +38,16 @@ def ham_iq(ham):
     return x[0::2] + 1j * x[1::2]
 
 
-async def _stderr_topla(akis, depo):
+async def _stderr_topla(akis, depo, ad=None):
     try:
         while True:
             s = await akis.readline()
             if not s:
                 return
-            depo.append(s.decode(errors="replace").strip())
+            satir = s.decode(errors="replace").strip()
+            depo.append(satir)
+            if ad and satir:
+                log.info("%s: %s", ad, satir[:200])
     except (asyncio.CancelledError, ValueError):
         pass
 
@@ -88,7 +93,7 @@ class Rtl433Cozucu:
     def __init__(self, p):
         self.p = p
         self.hatalar = deque(maxlen=20)
-        self._g = asyncio.create_task(_stderr_topla(p.stderr, self.hatalar))
+        self._g = asyncio.create_task(_stderr_topla(p.stderr, self.hatalar, "rtl_433"))
 
     async def yaz(self, ham):
         if self.p.returncode is not None:
@@ -165,8 +170,10 @@ class GercekDonanim:
 
     async def cozucu_ac(self):
         # rtl_433 örnekleri stdin'den okur; alıcıyı rtl_sdr tutar, iki program çakışmaz.
+        # Çıktı boruya gidince stdio blok tamponlar ve paketler gecikir; stdbuf -oL satır satır verdirir.
         p = await asyncio.create_subprocess_exec(
-            "rtl_433", "-r", "cu8:-", "-s", str(HIZ_433), "-F", "json", "-M", "level",
+            "stdbuf", "-oL", "-eL", "rtl_433", "-r", "cu8:-", "-s", str(HIZ_433), "-F", "json", "-M", "level",
+            "-F", "log:/dev/stderr",                     # uyarı ve bilgiler servis günlüğüne düşsün
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         return Rtl433Cozucu(p)
 
@@ -485,7 +492,9 @@ class Boru433:
 
     async def _olaylar(self):
         async for olay in self.cozucu.olaylar():
-            await self.yayinla({"tip": "cihaz", "cihaz": self.cihazlar.isle(olay)})
+            c = self.cihazlar.isle(olay)
+            log.info("433 paket çözüldü: %s (%s)", c["model"], c["tur"])     # kimlik/kod yazılmaz
+            await self.yayinla({"tip": "cihaz", "cihaz": c})
 
     async def durdur(self):
         for g in self.gorevler:
@@ -702,4 +711,9 @@ class ModYoneticisi:
             await self.boru.durdur()
             self.boru = None
         if not await self.don.readsb_aktif():
-            await self.don.readsb("start")
+            # Servis kapanırken systemd readsb'yi bizim kapanmamızdan sonraya sıralar; beklersek
+            # ikimiz de birbirini bekler. İsteği sıraya bırakıp en fazla 3 sn bekle; iş systemd'de kalır.
+            try:
+                await asyncio.wait_for(self.don.readsb("start"), 3)
+            except asyncio.TimeoutError:
+                log.info("readsb başlatma isteği sıraya alındı (arayüz kapanırken)")
