@@ -1,21 +1,21 @@
 # RF Gözcü: İlerleme Günlüğü
 
-Son güncelleme: 23 Kasım 2026. Projenin ne olduğu ve kurallar için `CLAUDE.md`'ye bak; bu dosya şimdiye kadar ne yapıldığını, neden yapıldığını ve sırada ne olduğunu anlatır.
+Son güncelleme: 1 Aralık 2026. Projenin ne olduğu ve kurallar için `CLAUDE.md`'ye bak; bu dosya şimdiye kadar ne yapıldığını, neden yapıldığını ve sırada ne olduğunu anlatır.
 
 ## 1. Güncel durum
 
 - Pi evde, 2. kat balkonda çalışıyor. Anten dikey, kısa çubuklar ~6.9 cm.
-- readsb kazancı **49.6 dB'de sabit**. Veri toplama **oturum 1** olarak sürüyor.
-- Kaydedici (`rf-logger`) ve gece yükleyicisi (`rf-uploader.timer`, 03:30) kurulu ve test edildi.
+- readsb kazancı **49.6 dB'de sabit**. Oturum 1 veri toplaması 02.11.2026 19:57 UTC'de başladı, 23.11.2026 00:35 UTC'de bitti (21 gün; `olaylar.log`).
+- Kaydedici (`rf-logger`) 23.11'den beri durdurulmuş ve `disabled` (01.12.2026'da kontrol edildi). Gece yükleyicisi (`rf-uploader.timer`, 03:30) çalışıyor; bütün günler Drive'a yüklendi, Pi'deki `data/` klasöründe yalnızca `olaylar.log` kaldı.
 - Google Drive izni 7 günde doluyor; 6 günde bir `rclone config reconnect gdrive:` ile yenileniyor.
-- Model 21 günlük gerçek veriyle eğitildi ve değerlendirildi (23.11.2026). Sonuçlar Hafta 8 bölümünde. Model dosyaları bilgisayarda `output/gercek/` klasöründe; henüz Pi'ye gönderilmedi.
-- Birleşik arayüz (`arayuz/`) yazıldı: üç mod, mod yöneticisi, uçak haritası ve izler, canlı sahte konum skoru (Pi'de çıkarım bu sunucunun içinde), animasyonlu sahte konum simülasyonu, 433 MHz dalga + cihaz listesi, spektrum + şelale. Bilgisayarda kayıt tekrarı ve simüle donanımla denendi. **Pi'ye henüz kurulmadı** (`arayuz/pi_kur.ps1` hazır); gerçek donanımda mod geçişi denenmedi.
+- Model 21 günlük gerçek veriyle eğitildi ve değerlendirildi (23.11.2026). Sonuçlar Hafta 8 bölümünde. Model dosyaları bilgisayarda `output/gercek/` klasöründe; Pi'ye dağıtım paketi `~/rfgozcu/model/dagitim/` olarak gönderildi (23.11.2026 16:39).
+- Birleşik arayüz (`arayuz/`) yazıldı: üç mod, mod yöneticisi, uçak haritası ve izler, canlı sahte konum skoru (Pi'de çıkarım bu sunucunun içinde), animasyonlu sahte konum simülasyonu, 433 MHz dalga + cihaz listesi, spektrum + şelale. **Pi'ye kuruldu ve çalışıyor** (01.12.2026'da kontrol edildi): `rf-arayuz` servisi aktif, port 8080 cevap veriyor, `ai-edge-litert` 2.4.0 kurulu; açılış logu `Model: LiteRT int8 | kaynak: canli | donanım: gercek | istasyon: tamam`. Henüz ölçülmeyenler: Pi'deki çıkarım süresi, 433 MHz ve spektrum modlarına gerçek donanımda geçiş.
 
 ### Doldurulması gereken bilgiler
 
 Bunlar sohbette netleşmedi; bilen biri doldursun:
 
-- [ ] Oturum 1'in başladığı tarih ve saat: `__.11.2026`
+- [x] Oturum 1'in başladığı tarih ve saat: 02.11.2026 19:57 UTC (22:57 TSİ)
 - [ ] PPR3'teki sarı yerler (`[XX.X]` → 49.6, `[DD.11.2026]` → başlangıç tarihi) dolduruldu ve rapor teslim edildi mi?
 - [ ] Fan şu an takılı mı, çıkarıldı mı, 3.3 V'a (pin 1) mı alındı?
 - [ ] Zemin rakımı ve anten yüksekliği `config.yaml`'a yazıldı mı? (2. kat ≈ yerden 7 m + zemin rakımı)
@@ -27,9 +27,9 @@ Bunlar sohbette netleşmedi; bilen biri doldursun:
 
 Öncelik sırasıyla:
 
-1. **Veri toplamayı sağlıklı sürdürmek** (en az 14, tercihen 21 gün). Günlük kontrol: yükleme durumu, satır sayısı, `olaylar.log`, sıcaklık.
-2. **Eğitimi son veriyle tekrarlamak.** Veri toplama sürdükçe yeni günler `logs/` klasörüne eklenip `model/README.md`'deki adımlar yeniden çalıştırılabilir.
-3. **Arayüzü Pi'ye kurmak ve gerçek donanımda denemek** (`arayuz/pi_kur.ps1`). Çıkarım arayüz sunucusunun içinde; ayrı `rf-infer` servisi gerekmiyor. Kontrol edilecekler: `ai-edge-litert` kuruluyor mu, Pi'de çıkarım süresi (arayüzün alt satırında görünür), `rtl_433 -r cu8:-` stdin okuması, mod geçişinde `sudo -n systemctl` izni. Mod geçişi readsb'yi durdurduğu için kullanıcıya sorulmadan denenmez.
+1. ~~Veri toplama~~ (tamamlandı: 2–22 Kasım, 21 gün).
+2. ~~Eğitim~~ (23.11.2026, 21 günlük veriyle).
+3. **Arayüzü gerçek donanımda denemek.** Kurulum yapıldı, uçak modu ve LiteRT int8 çıkarımı çalışıyor. Kalan kontroller: Pi'de çıkarım süresi (arayüzün alt satırında görünür), `rtl_433 -r cu8:-` stdin okuması, mod geçişinde `sudo -n systemctl` izni.
 6. **Kural katmanı** (ani sıçrama, imkânsız hız).
 7. **Mod yöneticisi:** readsb / rtl_433 / canlı sinyal arasında, aktif servisi durdurup diğerini başlatan servis.
 8. **Birleşik web arayüzü:** mod seçici, uçak haritası + güven skoru, 433 MHz cihaz listesi, canlı sinyal, anten ayarı hatırlatıcısı.
