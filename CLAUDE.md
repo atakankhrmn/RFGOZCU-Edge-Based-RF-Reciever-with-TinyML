@@ -11,9 +11,11 @@ Tek bir RTL-SDR alıcısı olduğu için sistem aynı anda tek modda çalışır
 
 | Mod | Frekans | Yazılım | Durum |
 |---|---|---|---|
-| Uçak | 1090 MHz (ADS-B) | readsb + tar1090 | Çalışıyor |
-| 433 MHz cihazlar | 433.92 MHz | rtl_433 | Donanımda doğrulandı, arayüze bağlanmadı |
-| Canlı sinyal | Kullanıcının seçtiği merkez frekans, en fazla 2.4 MHz genişlik | `canli_dalga/` (rtl_sdr + aiohttp + WebSocket) | Çalışıyor |
+| Uçak | 1090 MHz (ADS-B) | readsb + `arayuz/` (tar1090 de duruyor) | Çalışıyor |
+| 433 MHz cihazlar | 433.92 MHz | rtl_sdr → rtl_433 (stdin) + `arayuz/` | Arayüz yazıldı, bilgisayarda simüle donanımla denendi; Pi'de denenmedi |
+| Spektrum | Kullanıcının seçtiği merkez frekans, en fazla 2.4 MHz genişlik | rtl_sdr + `arayuz/` | Arayüz yazıldı; Pi'de denenmedi (eski `canli_dalga/` Pi'de çalışıyordu) |
+
+Birleşik arayüz `arayuz/` klasöründe (aiohttp, port 8080, `rf-arayuz.service`). Modlar arasında readsb'yi kendisi durdurup başlatır. Ayrıntılar `arayuz/README.md`'de.
 
 TinyML kısmı: Uçaklar konumlarını kimlik doğrulaması olmadan kendileri yayınlar. Model, uçağın **bildirdiği konumdan** istasyonumuzda **ölçülmesi beklenen sinyal gücünü (RSSI)** tahmin eder. Ölçülen RSSI beklenenden yaklaşık 1 dakika boyunca tutarlı biçimde saparsa uçak şüpheli işaretlenir. Model yalnızca gerçek (normal) veriyle eğitilir; sahte örnekler sadece test için yazılımda üretilir.
 
@@ -30,10 +32,14 @@ TinyML kısmı: Uçaklar konumlarını kimlik doğrulaması olmadan kendileri ya
 
 ```
 ~/rfgozcu/
-├── venv/                  Python ortamı (aiohttp, numpy, pyyaml)
-├── canli_dalga/
-│   ├── canli_dalga.py     aiohttp sunucusu, port 8080, /ws WebSocket, /secenekler
-│   └── index.html         canvas ile I/Q ve genlik çizen sayfa
+├── venv/                  Python ortamı (aiohttp, numpy, pyyaml; isteğe bağlı ai-edge-litert)
+├── arayuz/                birleşik arayüz (rf-arayuz.service, port 8080); pi_kur.ps1 ile kurulur
+│   ├── sunucu.py, skor.py, kaynaklar.py, donanim.py, static/
+│   └── ayar.yaml          GİZLİ: arayüzden girilen istasyon (yoksa config.yaml kullanılır)
+├── model/
+│   ├── ozellikler.py      eğitimle ortak özellik hesabı
+│   └── dagitim/           model_int8.tflite, agirliklar.json, model.json (eşik, normalizasyon)
+├── canli_dalga/           eski canlı sinyal sunucusu (port 8080; arayüz kurulunca kullanılmaz)
 ├── kaydedici/
 │   ├── kaydedici.py       aircraft.json → günlük CSV (rf-logger.service)
 │   ├── yukle.py           gece sıkıştırma + Google Drive yüklemesi (rf-uploader.timer, 03:30 yerel saat)
@@ -110,7 +116,8 @@ Her zaman:
 
 - **`config.yaml`, `rclone.conf`, OAuth client secret ve istasyon koordinatları repoya, rapora ya da log çıktısına girmez.** `.gitignore` bunları kapsıyor; yeni bir gizli dosya eklersen oraya da ekle.
 - **Hiçbir RF yayını yapılmaz.** RTL-SDR yalnızca alıcıdır. Sahte ADS-B üretimi yalnızca kayıtlı veri üzerinde, yazılımda yapılır.
-- **Gerçek ICAO adresi, çağrı adı, squawk ve tescil kaydedilmez.** rtl_433 çıktısındaki cihaz `id` alanları da saklanmaz. Kumanda ve araç anahtarı kodları kaydedilip yeniden yayınlanmaz.
+- **Gerçek ICAO adresi, çağrı adı, squawk ve tescil kaydedilmez.** rtl_433 çıktısındaki cihaz `id` alanları da saklanmaz. Kumanda ve araç anahtarı kodları kaydedilip yeniden yayınlanmaz. (Arayüz çağrı adını tar1090 gibi yalnızca canlı gösterir; cihaz kimliğini süreç başına tuzla hash'ler; kumanda kodunu hiç göstermez.)
+- **Arayüzdeki mod geçişi readsb'yi durdurur.** Veri toplama sürerken başka moda geçmeden önce kullanıcıya sorulur; arayüz 3 dk boyunca kapalı kalırsa kendiliğinden uçak moduna döner.
 - Hava bandı, deniz telsizi ve AIS projenin parçası değildir; koda ya da rapora eklenmez.
 - Pi çalışırken GPIO kablolarına dokunulmaz; kapatmak için `sudo poweroff`, yeşil ışık sönünce güç çekilir.
 

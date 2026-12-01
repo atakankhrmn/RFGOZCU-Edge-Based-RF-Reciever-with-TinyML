@@ -9,7 +9,7 @@ Son güncelleme: 23 Kasım 2026. Projenin ne olduğu ve kurallar için `CLAUDE.m
 - Kaydedici (`rf-logger`) ve gece yükleyicisi (`rf-uploader.timer`, 03:30) kurulu ve test edildi.
 - Google Drive izni 7 günde doluyor; 6 günde bir `rclone config reconnect gdrive:` ile yenileniyor.
 - Model 21 günlük gerçek veriyle eğitildi ve değerlendirildi (23.11.2026). Sonuçlar Hafta 8 bölümünde. Model dosyaları bilgisayarda `output/gercek/` klasöründe; henüz Pi'ye gönderilmedi.
-- Mod yöneticisi, Pi'deki çıkarım servisi ve birleşik web arayüzü henüz yazılmadı.
+- Birleşik arayüz (`arayuz/`) yazıldı: üç mod, mod yöneticisi, uçak haritası ve izler, canlı sahte konum skoru (Pi'de çıkarım bu sunucunun içinde), animasyonlu sahte konum simülasyonu, 433 MHz dalga + cihaz listesi, spektrum + şelale. Bilgisayarda kayıt tekrarı ve simüle donanımla denendi. **Pi'ye henüz kurulmadı** (`arayuz/pi_kur.ps1` hazır); gerçek donanımda mod geçişi denenmedi.
 
 ### Doldurulması gereken bilgiler
 
@@ -29,7 +29,7 @@ Bunlar sohbette netleşmedi; bilen biri doldursun:
 
 1. **Veri toplamayı sağlıklı sürdürmek** (en az 14, tercihen 21 gün). Günlük kontrol: yükleme durumu, satır sayısı, `olaylar.log`, sıcaklık.
 2. **Eğitimi son veriyle tekrarlamak.** Veri toplama sürdükçe yeni günler `logs/` klasörüne eklenip `model/README.md`'deki adımlar yeniden çalıştırılabilir.
-3. **Pi'de ölçüm ve çıkarım servisi** (`rf-infer`): `model_int8.tflite` Pi'ye kopyalanır, Pi'de `ai-edge-litert` ile çıkarım süresi ölçülür. Servis `aircraft.json` → `ozellikler.py` → skor zincirini çalıştırır; 60 sn pencere ve eşik `degerlendirme.json`'dan alınır.
+3. **Arayüzü Pi'ye kurmak ve gerçek donanımda denemek** (`arayuz/pi_kur.ps1`). Çıkarım arayüz sunucusunun içinde; ayrı `rf-infer` servisi gerekmiyor. Kontrol edilecekler: `ai-edge-litert` kuruluyor mu, Pi'de çıkarım süresi (arayüzün alt satırında görünür), `rtl_433 -r cu8:-` stdin okuması, mod geçişinde `sudo -n systemctl` izni. Mod geçişi readsb'yi durdurduğu için kullanıcıya sorulmadan denenmez.
 6. **Kural katmanı** (ani sıçrama, imkânsız hız).
 7. **Mod yöneticisi:** readsb / rtl_433 / canlı sinyal arasında, aktif servisi durdurup diğerini başlatan servis.
 8. **Birleşik web arayüzü:** mod seçici, uçak haritası + güven skoru, 433 MHz cihaz listesi, canlı sinyal, anten ayarı hatırlatıcısı.
@@ -105,6 +105,14 @@ Bunlar sohbette netleşmedi; bilen biri doldursun:
   - int8 LiteRT: 4.792 bayt (float32 tflite 5.840, keras 37.538). RMSE kaybı 0.055 dB. Kategori sütunları normalize edilmeden 0/1 bırakıldı. Normalize edilince kayıp 0.21 dB'ydi.
   - Düşük NIC kontrolü güvenilir değil: test günlerindeki düşük NIC satırlarının %91'i tek bir B6 (İHA) aracına ait. Alarm oranı eğitimden eğitime %50–93 arasında değişti. Raporda genelleme yapılmamalı.
   - Veride görülenler: ~3.7 km'de, batı-güneybatıda, ~1.800 ft irtifada 507 uçaklık bir küme var (havalimanı iniş/kalkış yolu; gerçek veri, tutuldu). 202 satır −49.5 dBFS'de (readsb alt sınırı, filtrelendi). 2 Kasım dosyasında elektrik kesintisinden kalma bir NUL satırı vardı (okuyucu artık bunu temizliyor).
+- **Birleşik arayüz (23.11.2026).** tar1090 ve `canli_dalga/` yerine tek sayfa (port 8080).
+  - Sunucu: aiohttp, WebSocket yayını, `ModYoneticisi` (adım adım geçiş, hata olursa readsb'yi geri başlatıp uçak moduna döner, 3 dk tarayıcısız kalırsa otomatik dönüş), `UcakTakip` (5 sn'de bir ölçüm, 60 sn pencere, eğitimdeki değerlendirmeyle aynı z-skoru).
+  - Model Pi'de `model/dagitim/` paketinden çalışır: LiteRT int8 varsa o, yoksa aynı ağın numpy karşılığı (keras ile fark < 3e-6).
+  - 433 MHz: rtl_sdr örnekleri hem rtl_433'e (stdin, `-r cu8:-`) hem zarf/patlama yakalamaya gider; tek alıcı iki işi birden yapar.
+  - Patlama yakalama ilk denemede gürültü tepelerini sinyal sanıyordu. 100 µs kayan ortalama ve 0,3 ms alt sınırla düzeldi.
+  - Harita: CARTO karoları artık API anahtarı istiyor. OpenStreetMap karoları kullanılıyor, koyu temada CSS filtresiyle karartılıyor.
+  - Kayıt tekrarında sahte konum testi: 37 km'deki uçak 50 km uzağa kaydırıldı. Model 30 sn'de (karar için gereken en kısa süre) yakaladı, |z| = 7,6. Formül |z| = 2,5'te kaldı, yakalayamadı.
+  - Veride aynı anda görünen uçak sayısı az (ortalama ~1–5); sunumda bu normal.
 - Pi'ye Ethernet ile bağlanırken ICS servisinin kapalı olduğu görüldü. Pi bu durumda IPv4 almıyor, ama IPv6 yerel adresiyle (`fe80::...%<arayüz>`) erişilebiliyor.
 
 ## 5. Bilinen tuzaklar
@@ -117,6 +125,8 @@ Bunlar sohbette netleşmedi; bilen biri doldursun:
 - **İzin yenileme:** `rclone config reconnect gdrive:` → "replace token?" `y` → tarayıcı sorusuna `n` → çıkan `rclone authorize ...` satırı bilgisayarda çalıştırılır → kod Pi'ye yapıştırılır → Shared Drive `n`. Yenileme veri toplamayı bölmez; izin dolarsa yalnızca yükleme bekler, veri Pi'de kalır.
 - **`rfgozcu.local` çözülmezse** IP ile bağlanılır (`hostname -I`). Windows İnternet Bağlantı Paylaşımı ile doğrudan Ethernet'te Pi `192.168.137.x` alır.
 - **Windows'ta Python:** `python` Microsoft Store'u açabilir; `py` kullanılır.
+- **Arayüzde mod geçişi "sudo izni eksik" derse:** `rf-arayuz` servisi readsb'yi `sudo -n /usr/bin/systemctl stop|start readsb` ile yönetir. Bunun için Pi'de bir kez `/etc/sudoers.d/rf-arayuz` kuralı eklenir (komut `arayuz/README.md`'de ve onay penceresinde). İzin yokken geçiş denenmez; readsb'ye dokunulmaz.
+- **Arayüzde uçak listesi boşsa:** Liste nedenini yazar: "readsb'den veri gelmiyor", "N uçağın sinyali alınıyor ama konum yok" ya da "menzilde uçak yok". Karşılaştırma için `http://<pi>/tar1090` adresine bakılır.
 - **Pi Ethernet'te bulunamıyorsa:** Windows'ta "Internet Bağlantısı Paylaşımı" (SharedAccess) servisi durmuş olabilir. Yönetici PowerShell'de `Start-Service SharedAccess` çalıştırılır, kablo çıkarılıp takılır.
 - **TensorFlow 2.21 + Keras 3'te LiteRT dönüşümü** `from_concrete_functions` ile `READ_VARIABLE` hatası veriyor. `donustur.py` önce `model.export(...)` ile SavedModel üretir, dönüşümü oradan yapar.
 - **RTL-SDR en yüksek kazancı 49.6 dB'dir;** geçerli değerler `rtl_test` çıktısındaki listeden seçilir.

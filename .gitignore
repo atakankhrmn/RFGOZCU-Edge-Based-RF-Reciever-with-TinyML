@@ -5,6 +5,8 @@
 config.yaml
 # Eğitimde kullanılan istasyon bilgisi (config.yaml'daki istasyon bloğunun kopyası)
 istasyon.yaml
+# Arayüzden girilen istasyon konumu
+arayuz/ayar.yaml
 # Sahte koordinatlı örnek dosya repoda kalsın
 !config.example.yaml
 rclone.conf

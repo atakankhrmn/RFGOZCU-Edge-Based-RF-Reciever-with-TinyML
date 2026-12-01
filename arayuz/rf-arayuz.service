@@ -1,0 +1,16 @@
+[Unit]
+Description=RF Gozcu birlesik arayuz (port 8080)
+After=readsb.service network-online.target
+
+[Service]
+User=rfgozcu
+WorkingDirectory=/home/rfgozcu/rfgozcu/arayuz
+ExecStart=/home/rfgozcu/rfgozcu/venv/bin/python sunucu.py
+Restart=always
+RestartSec=10
+# Kapanırken uçak moduna dönüp readsb'yi başlatabilmesi için zaman tanı
+TimeoutStopSec=30
+KillSignal=SIGINT
+
+[Install]
+WantedBy=multi-user.target

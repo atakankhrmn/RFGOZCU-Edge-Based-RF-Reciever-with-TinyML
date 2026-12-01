@@ -1,0 +1,304 @@
+﻿<!doctype html>
+<html lang="tr" data-tema="koyu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RF Gözcü</title>
+<meta name="description" content="RF Gözcü: Raspberry Pi üzerinde çok modlu RF alıcısı ve ADS-B sahte konum tespiti">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="/static/stil.css">
+<script>
+  // tema sayfa çizilmeden seçilsin (yanıp sönme olmasın)
+  try {
+    const t = localStorage.getItem("rfg-tema") || "sistem";
+    const koyu = t === "koyu" || (t === "sistem" && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.dataset.tema = koyu ? "koyu" : "acik";
+  } catch (e) {}
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-radar" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2" opacity=".35"/><circle cx="16" cy="16" r="8" fill="none" stroke="currentColor" stroke-width="2" opacity=".6"/><path d="M16 16 L26.5 8.5 A13 13 0 0 1 29 16 Z" fill="currentColor" opacity=".45"/><circle cx="16" cy="16" r="2.6" fill="currentColor"/><circle cx="23" cy="11.5" r="1.9" fill="currentColor"/></symbol>
+    <symbol id="i-ucak" viewBox="0 0 24 24"><path d="M12 2.5c.7 0 1.1.6 1.1 1.4v5.4l7.4 4.3v1.9l-7.4-2.2v4.6l2.1 1.6v1.6L12 20.4l-3.2.7v-1.6l2.1-1.6v-4.6l-7.4 2.2v-1.9l7.4-4.3V3.9c0-.8.4-1.4 1.1-1.4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-yayin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="2"/><path d="M8 8a5.6 5.6 0 0 0 0 8M16 8a5.6 5.6 0 0 1 0 8M5.2 5.2a9.6 9.6 0 0 0 0 13.6M18.8 5.2a9.6 9.6 0 0 1 0 13.6"/></g></symbol>
+    <symbol id="i-spektrum" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19h18"/><path d="M3 16l3-2 2.5 1L11 6l2.5 8 2-3 2 2.5L21 12"/></g></symbol>
+    <symbol id="i-ayar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></symbol>
+    <symbol id="i-soru" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.4-2.7 4.1"/><circle cx="12" cy="17.4" r=".6" fill="currentColor"/></g></symbol>
+    <symbol id="i-anten" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v12M8 21h8M12 9 7 3M12 9l5-6"/></g></symbol>
+    <symbol id="i-uyari" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 2.4 17.6A2 2 0 0 0 4.1 20.6h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4.5"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></g></symbol>
+    <symbol id="i-kilit" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></g></symbol>
+    <symbol id="i-termometre" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M14 14.8V4.5a2 2 0 0 0-4 0v10.3a4 4 0 1 0 4 0z"/><path d="M12 9v7"/></g></symbol>
+    <symbol id="i-ruzgar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/></g></symbol>
+    <symbol id="i-anahtar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="13" rx="3.5"/><circle cx="12" cy="7" r="1.4"/><path d="M12 15.5v6M12 19h2.5"/></g></symbol>
+    <symbol id="i-lastik" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/></g></symbol>
+    <symbol id="i-simsek" viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-olcer" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4.5 18a8.5 8.5 0 1 1 15 0"/><path d="m12 14 4-5"/><circle cx="12" cy="14" r="1.3" fill="currentColor"/></g></symbol>
+    <symbol id="i-tamam" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-carpi" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-hedef" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></g></symbol>
+    <symbol id="i-sahte" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="2.5" stroke-dasharray="2 2"/><path d="M8 15 16.5 7.5"/><path d="M12.5 7h4.5v4.5"/><circle cx="18.5" cy="5.5" r="2"/></g></symbol>
+    <symbol id="i-dur" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></symbol>
+    <symbol id="i-ortala" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="2.5"/></g></symbol>
+  </defs>
+</svg>
+
+<header class="ust">
+  <div class="marka">
+    <svg style="color:var(--vurgu)"><use href="#i-radar"/></svg>
+    <div><b>RF Gözcü</b><span>Çok modlu alıcı · ADS-B sahte konum tespiti</span></div>
+  </div>
+  <nav class="modlar" id="modlar" role="tablist" aria-label="Alıcı modu">
+    <i class="modlar-isaret" aria-hidden="true"></i>
+    <button role="tab" data-mod="ucak" aria-selected="true">
+      <svg><use href="#i-ucak"/></svg><span><b>Uçaklar</b><small>1090 MHz · ADS-B</small></span>
+    </button>
+    <button role="tab" data-mod="cihaz433" aria-selected="false">
+      <svg><use href="#i-yayin"/></svg><span><b>Cihazlar</b><small>433,92 MHz</small></span>
+    </button>
+    <button role="tab" data-mod="spektrum" aria-selected="false">
+      <svg><use href="#i-spektrum"/></svg><span><b>Spektrum</b><small>Serbest frekans</small></span>
+    </button>
+  </nav>
+  <div class="ust-sag">
+    <span id="kaynakRozet" class="rozet" hidden></span>
+    <span id="donanimRozet" class="rozet simule" hidden>Simüle donanım</span>
+    <span id="baglanti" class="durum-nokta">Bağlanıyor…</span>
+    <button id="modelBtn" class="ikon-btn" title="Model nasıl çalışıyor?" aria-label="Model nasıl çalışıyor?"><svg><use href="#i-soru"/></svg></button>
+    <button id="ayarBtn" class="ikon-btn" title="İstasyon ve görünüm ayarları" aria-label="Ayarlar"><svg><use href="#i-ayar"/></svg></button>
+  </div>
+</header>
+
+<main>
+  <!-- ======================================================= UÇAK -->
+  <section id="gorunum-ucak" class="gorunum" data-gorunum="ucak">
+    <div class="harita-alan">
+      <div id="harita" aria-label="Uçak haritası"></div>
+      <div class="harita-kart lejant" aria-hidden="true">
+        <div><span class="nokta" style="background:var(--vurgu)"></span>Konum ile sinyal uyumlu</div>
+        <div><span class="nokta" style="background:var(--ucak-bekle)"></span>Kanıt toplanıyor</div>
+        <div><span class="nokta" style="background:var(--alarm)"></span>Şüpheli konum</div>
+        <div id="tekrarBilgi" class="tekrar-bilgi" hidden></div>
+      </div>
+      <div id="istasyonUyari" class="harita-kart istasyon-uyari" hidden>
+        <h3>İstasyon konumu girilmemiş</h3>
+        <p>Modelin beklenen sinyali hesaplayabilmesi için antenin konumu gerekli.</p>
+        <button class="btn ana" data-ac="ayar">Konumu gir</button>
+      </div>
+      <div id="konumSecIpucu" class="harita-kart konum-sec-ipucu" hidden>Haritada antenin olduğu yere tıklayın</div>
+      <div id="hikaye" class="harita-kart hikaye" hidden aria-live="polite">
+        <div class="hikaye-adimlar">
+          <div class="h-adim" data-a="1"><i>1</i><div><b>Sahte konum</b><span id="h1">—</span></div></div>
+          <div class="h-adim" data-a="2"><i>2</i><div><b>Modelin beklentisi</b><span id="h2">—</span></div></div>
+          <div class="h-adim" data-a="3"><i>3</i><div><b>Kanıt birikiyor</b><span id="h3">—</span><em class="mini-bar"><u id="h3bar"></u></em></div></div>
+          <div class="h-adim" data-a="4"><i>4</i><div><b>Karar</b><span id="h4">—</span></div></div>
+        </div>
+        <div class="hikaye-grafik">
+          <div class="grafik-lejant"><span><i style="background:var(--alarm)"></i>Model (MLP)</span><span><i style="background:var(--soluk)"></i>Formül</span><span><i style="background:var(--dikkat)"></i>Eşik</span></div>
+          <canvas id="hikayeGrafik" aria-label="Şüphe skoru zaman grafiği"></canvas>
+        </div>
+        <button class="kapat" id="hikayeKapat" aria-label="Simülasyonu bitir"><svg width="14" height="14"><use href="#i-carpi"/></svg></button>
+      </div>
+    </div>
+    <aside class="yan">
+      <div class="yan-kaydir" id="yanKaydir">
+        <div class="ozet" aria-live="polite">
+          <div><b id="kpiToplam" class="sayi">0</b><span>Uçak</span></div>
+          <div class="normal"><b id="kpiNormal" class="sayi">0</b><span>Doğrulandı</span></div>
+          <div class="supheli" id="kpiSupheliKutu"><b id="kpiSupheli" class="sayi">0</b><span>Şüpheli</span></div>
+        </div>
+        <div id="seciliAlan"></div>
+        <div class="liste-baslik"><h3>Uçaklar</h3><span>Şüpheliler üstte, sonra yakından uzağa</span></div>
+        <ul class="ucak-liste" id="ucakListe" aria-label="Uçak listesi"></ul>
+      </div>
+      <div class="yan-alt" id="modelAlt">Model yükleniyor…</div>
+    </aside>
+  </section>
+
+  <!-- ======================================================= 433 MHz -->
+  <section id="gorunum-cihaz433" class="gorunum" data-gorunum="cihaz433" hidden>
+    <div class="sayfa"><div class="sayfa-ic">
+      <div class="sayfa-baslik">
+        <div><h1>433,92 MHz · Etraftaki cihazlar</h1>
+          <p>Hava istasyonları, kapı sensörleri, lastik basınç sensörleri ve kumandalar bu frekansta kısa paketler gönderir.</p></div>
+        <span class="canli-rozet">Dinleniyor</span>
+      </div>
+      <div class="kart osilo-kart" id="osiloKart">
+        <div class="kart-baslik" style="padding:0"><h3>Canlı radyo dalgası</h3><span id="osiloBilgi">son 6 saniye · gürültü tabanı —</span></div>
+        <canvas id="osiloCiz" aria-label="Canlı sinyal genliği"></canvas>
+        <p class="ipucu"><svg><use href="#i-anahtar"/></svg>Araba anahtarınıza ya da bir kumandaya bastığınızda burada keskin bir sıçrama görürsünüz.</p>
+      </div>
+      <div class="iki-sutun">
+        <div class="kart patlama-kart">
+          <div class="kart-baslik" style="padding:0"><h3>Son yakalanan sinyal</h3><span id="patlamaZaman">henüz yok</span></div>
+          <canvas id="patlamaCiz" aria-label="Son yakalanan sinyal paketi"></canvas>
+          <div class="istatistik">
+            <div><span>Süre</span><b id="pSure" class="sayi">—</b></div>
+            <div><span>Tepe güç</span><b id="pTepe" class="sayi">—</b></div>
+            <div><span>Darbe sayısı</span><b id="pDarbe" class="sayi">—</b></div>
+            <div><span>Frekans</span><b id="pFrekans" class="sayi">—</b></div>
+          </div>
+          <div class="yorum" id="pYorum">Bir verici sinyal gönderdiğinde burada büyütülmüş hâlini göreceksiniz.</div>
+          <div class="kucukler" id="patlamaGecmis" aria-label="Önceki sinyaller"></div>
+        </div>
+        <div class="kart cihaz-kart">
+          <div class="kart-baslik" style="padding:0"><h3>Çözülen cihazlar</h3><span id="cihazSayi">0 cihaz</span></div>
+          <div class="cihaz-izgara" id="cihazIzgara"></div>
+          <p class="gizlilik"><svg><use href="#i-kilit"/></svg>Cihaz kimlikleri kısaltılmış bir özet olarak gösterilir ve diske yazılmaz. Kumanda ve anahtar kodları hiçbir zaman gösterilmez ya da saklanmaz.</p>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- ======================================================= SPEKTRUM -->
+  <section id="gorunum-spektrum" class="gorunum" data-gorunum="spektrum" hidden>
+    <div class="sayfa"><div class="sayfa-ic">
+      <div class="sayfa-baslik">
+        <div><h1>Spektrum</h1><p>Seçtiğiniz merkez frekansın çevresindeki en fazla 2,4 MHz'lik bölümü canlı izleyin.</p></div>
+        <span class="canli-rozet">Dinleniyor</span>
+      </div>
+      <form class="kart spektrum-ayar" id="spektrumForm">
+        <label class="alan">Merkez frekans (MHz)<input id="spMerkez" type="number" step="0.001" min="24" max="1766" required></label>
+        <label class="alan">Genişlik<select id="spHiz"></select></label>
+        <label class="alan">Kazanç (dB)<select id="spKazanc"></select></label>
+        <label class="alan">Zaman penceresi<select id="spSure"></select></label>
+        <label class="kutu"><input type="checkbox" id="spTetik">En güçlü anı göster</label>
+        <button class="btn ana" type="submit">Uygula</button>
+        <div class="hazirlar" aria-label="Hazır frekanslar">
+          <span style="font-size:12px;color:var(--soluk)">Hazır:</span>
+          <button type="button" data-f="433.92">433,92 · cihazlar</button>
+          <button type="button" data-f="868.3">868,3 · ISM</button>
+          <button type="button" data-f="100">100 · FM radyo</button>
+          <button type="button" data-f="1090">1090 · uçaklar</button>
+        </div>
+        <div class="anten-not"><svg><use href="#i-anten"/></svg><span id="spAnten">—</span></div>
+      </form>
+      <div class="kart spektrum-kart">
+        <div class="spektrum-ust">
+          <span id="spAralik">—</span>
+          <span class="imlec-okuma" id="spImlec">imleci grafiğin üzerine getirin</span>
+          <span style="display:flex;gap:14px">
+            <label class="kutu" style="height:auto"><input type="checkbox" id="spTepeTut" checked>Tepe tut</label>
+            <label class="kutu" style="height:auto"><input type="checkbox" id="spDondur">Dondur</label>
+          </span>
+        </div>
+        <canvas id="spektrumCiz" aria-label="Güç spektrumu"></canvas>
+        <canvas id="selaleCiz" aria-label="Şelale görünümü (zamanla spektrum)"></canvas>
+      </div>
+      <div class="iki-sutun" style="grid-template-columns:1fr 1fr">
+        <div class="kart zaman-kart">
+          <div class="kart-baslik" style="padding:0"><h3>Zaman alanı: I ve Q</h3><span class="grafik-lejant"><span><i style="background:var(--bilgi)"></i>I</span><span><i style="background:var(--dikkat)"></i>Q</span></span></div>
+          <canvas id="iqCiz"></canvas>
+        </div>
+        <div class="kart zaman-kart">
+          <div class="kart-baslik" style="padding:0"><h3>Genlik |IQ|</h3><span id="spGenlik">—</span></div>
+          <canvas id="genlikCiz"></canvas>
+        </div>
+      </div>
+    </div></div>
+  </section>
+</main>
+
+<!-- mod geçiş onayı -->
+<dialog id="onayDlg" aria-labelledby="onayBaslik">
+  <form method="dialog" class="dlg-ic">
+    <h2 id="onayBaslik">—</h2>
+    <p id="onayMetin"></p>
+    <div class="uyari-kutu" id="onayUyari"><svg><use href="#i-uyari"/></svg><span id="onayUyariMetin"></span></div>
+    <div class="hata-kutu" id="onaySudo" hidden>
+      <b>Pi'de izin eksik: bu geçiş şu an yapılamaz.</b><br>
+      Arayüz, mod değiştirirken readsb'yi şifresiz durdurup başlatabilmeli. Pi'de şu satırı <b>bir kez</b> çalıştırın,
+      sonra bu sayfayı yenileyin:
+      <code class="komut">echo 'rfgozcu ALL=(root) NOPASSWD: /usr/bin/systemctl start readsb, /usr/bin/systemctl stop readsb, /usr/bin/systemctl restart rf-arayuz' | sudo tee /etc/sudoers.d/rf-arayuz && sudo chmod 440 /etc/sudoers.d/rf-arayuz && sudo visudo -cf /etc/sudoers.d/rf-arayuz</code>
+    </div>
+    <div class="anten-kutu">
+      <svg viewBox="0 0 66 44" aria-hidden="true"><g stroke="var(--yazi-2)" stroke-width="2.5" stroke-linecap="round"><path d="M33 26v16M26 42h14"/><path id="antenSol" d="M33 26 12 6"/><path id="antenSag" d="M33 26 54 6"/></g><circle cx="33" cy="26" r="3.5" fill="var(--vurgu)"/></svg>
+      <div><b id="onayAnten">—</b><span id="onayAntenNot">—</span></div>
+    </div>
+    <label class="onay-kutu" id="onayKutuAlan" hidden><input type="checkbox" id="onayKutu"><span id="onayKutuMetin"></span></label>
+    <div class="dlg-alt">
+      <button class="btn" value="hayir">Vazgeç</button>
+      <button class="btn ana" value="evet" id="onayEvet">Geç</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- mod geçiş ilerlemesi -->
+<dialog id="gecisDlg" aria-labelledby="gecisBaslik">
+  <div class="dlg-ic">
+    <h2 id="gecisBaslik">Mod değiştiriliyor</h2>
+    <p>Pi'deki servisler sırayla ayarlanıyor. Bu pencereyi kapatmanıza gerek yok.</p>
+    <ul class="adim-liste" id="gecisAdimlar"></ul>
+    <div class="hata-kutu" id="gecisHata" hidden></div>
+    <div class="dlg-alt" id="gecisAlt" hidden><button class="btn ana" id="gecisTamam">Tamam</button></div>
+  </div>
+</dialog>
+
+<!-- model açıklaması -->
+<dialog id="modelDlg" class="model-dlg" aria-labelledby="modelBaslik">
+  <div class="dlg-ic">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h2 id="modelBaslik">Model sahte konumu nasıl yakalıyor?</h2>
+      <button class="kapat" data-kapat="modelDlg" aria-label="Kapat"><svg width="14" height="14"><use href="#i-carpi"/></svg></button>
+    </div>
+    <p>Uçaklar konumlarını kendileri yayınlar ve bu bilgiyi kimse doğrulamaz. Ama sinyalin antenimize ne kadar güçlü ulaştığını <b>biz ölçeriz</b>; uçak bunu değiştiremez.</p>
+    <div class="akis">
+      <div><i>1 · GİRDİ</i><b>Bildirilen konum</b><span>Uzaklık, yön, görünme açısı, irtifa ve uçak tipi (13 sayı).</span></div>
+      <div><i>2 · MODEL</i><b>Beklenen sinyal</b><span id="mAkis2">Küçük bir sinir ağı (13 → 32 → 16 → 1) bu konumdan gelmesi gereken gücü tahmin eder.</span></div>
+      <div><i>3 · KARŞILAŞTIRMA</i><b>Ölçülen − beklenen</b><span>Her 5 saniyede bir fark alınır; son 1 dakikanın ortalamasına bakılır.</span></div>
+      <div><i>4 · KARAR</i><b id="mAkis4">|z| > eşik → şüpheli</b><span>Eşik, normal uçakların yalnızca %1'inde alarm verecek şekilde seçildi.</span></div>
+    </div>
+    <table class="tablo" id="modelTablo"></table>
+    <p style="font-size:13px" id="modelNot"></p>
+  </div>
+</dialog>
+
+<!-- ayar çekmecesi -->
+<aside class="cekmece" id="ayarCekmece" aria-label="Ayarlar" aria-hidden="true">
+  <div class="cekmece-ic">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h2>Ayarlar</h2>
+      <button class="kapat" id="ayarKapat" aria-label="Ayarları kapat"><svg width="14" height="14"><use href="#i-carpi"/></svg></button>
+    </div>
+    <form id="istasyonForm">
+      <h3>İstasyon (anten) konumu</h3>
+      <div class="form-izgara">
+        <label class="alan">Enlem<input id="iEnlem" type="number" step="any" min="-90" max="90" required></label>
+        <label class="alan">Boylam<input id="iBoylam" type="number" step="any" min="-180" max="180" required></label>
+        <label class="alan">Zemin rakımı (m)<input id="iZemin" type="number" step="any" required></label>
+        <label class="alan">Anten yerden (m)<input id="iAnten" type="number" step="any" min="0" required></label>
+      </div>
+      <div class="btn-satir" style="margin-top:10px">
+        <button type="button" class="btn" id="haritadanSec"><svg><use href="#i-hedef"/></svg>Haritadan seç</button>
+        <button type="submit" class="btn ana">Kaydet</button>
+      </div>
+      <p class="not" id="istasyonNot">Model bu antenin konumu için eğitildi. Farklı bir konum girerseniz beklenen sinyal hesapları anlamını yitirir.</p>
+    </form>
+    <div>
+      <h3>Görünüm</h3>
+      <div class="tema-sec" id="temaSec">
+        <button type="button" data-tema="koyu" aria-pressed="false">Koyu</button>
+        <button type="button" data-tema="acik" aria-pressed="false">Açık</button>
+        <button type="button" data-tema="sistem" aria-pressed="false">Sistem</button>
+      </div>
+    </div>
+    <div>
+      <h3>Sunum</h3>
+      <label class="onay-kutu"><input type="checkbox" id="gizliKonum"><span>İstasyon konumunu bulanıklaştır<br><small style="color:var(--soluk)">Projeksiyonda evin tam yeri görünmez; harita en fazla şehir ölçeğine yakınlaşır.</small></span></label>
+    </div>
+    <div>
+      <h3>Pi</h3>
+      <p class="not" id="piBilgi" style="margin:0">—</p>
+    </div>
+  </div>
+</aside>
+
+<div class="bildirimler" id="bildirimler" aria-live="polite"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="/static/uygulama.js"></script>
+</body>
+</html>
