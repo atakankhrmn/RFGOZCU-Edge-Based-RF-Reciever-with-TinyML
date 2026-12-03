@@ -77,12 +77,35 @@
   <section id="gorunum-ucak" class="gorunum" data-gorunum="ucak">
     <div class="harita-alan">
       <div id="harita" aria-label="Uçak haritası"></div>
-      <div class="harita-kart lejant" aria-hidden="true">
-        <div style="color:var(--soluk)">Her uçağın kendi rengi ve tipine göre şekli var</div>
-        <div><span class="nokta" style="background:var(--basari)"></span>Konum ile sinyal uyumlu</div>
-        <div><span class="nokta" style="background:var(--ucak-bekle)"></span>Kanıt toplanıyor</div>
-        <div><span class="nokta nabiz" style="background:var(--alarm)"></span>Şüpheli konum (kırmızı halka)</div>
-        <div id="tekrarBilgi" class="tekrar-bilgi" hidden></div>
+      <div class="sol-ust">
+        <div class="harita-kart lejant" aria-hidden="true">
+          <div style="color:var(--soluk)">Her uçağın kendi rengi ve tipine göre şekli var</div>
+          <div><span class="nokta" style="background:var(--basari)"></span>Konum ile sinyal uyumlu</div>
+          <div><span class="nokta" style="background:var(--ucak-bekle)"></span>Kanıt toplanıyor</div>
+          <div><span class="nokta nabiz" style="background:var(--alarm)"></span>Şüpheli konum (kırmızı halka)</div>
+        </div>
+        <div id="tekrarKart" class="harita-kart tekrar-kart" hidden>
+          <div class="tekrar-ust">
+            <div class="tekrar-zaman">
+              <span class="tekrar-etiket">Kayıt oynatılıyor</span>
+              <b id="tekrarSaat">—</b>
+              <small id="tekrarUtc"></small>
+            </div>
+            <button class="btn kucuk" id="tekrarAc" aria-expanded="false" aria-controls="tekrarPanel">Zamanı seç</button>
+          </div>
+          <div id="tekrarPanel" class="tekrar-panel" hidden>
+            <div class="ty-baslik"><span>Aynı anda ortalama uçak · 10 dk</span><span id="tyEnCok"></span></div>
+            <div id="tyCubuk" class="ty-cubuk" role="group" aria-label="Kayıt yoğunluğu. Bir çubuğa tıklayınca o zamana gider."></div>
+            <div class="ty-eksen"><span id="tyBas"></span><span id="tyBit"></span></div>
+            <div class="ty-form">
+              <label class="alan">Gün<select id="tekrarGun"></select></label>
+              <label class="alan">Saat<input type="time" id="tekrarZaman" step="60"></label>
+              <button class="btn ana" id="tekrarGit">Git</button>
+            </div>
+            <button class="btn genis" id="tekrarKalabalik">En kalabalık ana git</button>
+            <small class="ty-not">Saatler Türkiye saatidir. Seçilen andan önceki 1 dakika hızlıca işlenir, böylece uçaklar ve şüphe skorları hemen görünür.</small>
+          </div>
+        </div>
       </div>
       <div id="istasyonUyari" class="harita-kart istasyon-uyari" hidden>
         <h3>İstasyon konumu girilmemiş</h3>

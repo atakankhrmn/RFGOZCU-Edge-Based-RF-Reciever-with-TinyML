@@ -40,6 +40,8 @@ jq .last1min.messages /run/readsb/stats.json   # alıcı mesaj alıyor mu
 
 ## 2. Kayıt bittikten sonra (02.12.2026 23:07'den sonra)
 
+**Durum (03.12.2026):** Kayıt tamamlandı (86.401 görüntü, 25 dosya, 8 MB, kesinti yok). Üç madde de yapıldı. Pi'de deneme tekrarı (03.12.2026) sorunsuz çalıştı: varsayılan başlangıç 16:00 UTC (en büyük dosya), istasyon `config.yaml`, LiteRT int8 ~0,1 ms/uçak. Çağrı adı, havayolu ve tip görünüyor. 50 km sahte konum 27–31 sn'de yakalandı (model |z| = 9,1–9,6; formül 3,4–3,6).
+
 1. Bittiğini doğrula: `olaylar.log` son satırı "ham kayıt bitti (N anlık görüntü)" olmalı; `pgrep` boş dönmeli.
    N yaklaşık 86.000 olmalı (saniyede bir). Saatlik dosya sayısı 25 civarı olmalı.
 2. Crontab satırını kaldır (Pi her açılışta scripti boşuna çalıştırmasın):
@@ -78,7 +80,10 @@ kayıttan gösterilir. 433 MHz ve spektrum modları canlıdır.
    # tmux'tan çıkmadan ayrılmak: Ctrl+B sonra D;  geri dönmek: tmux attach -t sunum
    ```
    Günlükte `kaynak: tekrar | donanım: gercek | istasyon: tamam` görülmeli.
-4. Tarayıcıda `http://rfgozcu.local:8080` adresini aç.
+4. Tarayıcıda `http://rfgozcu.local:8080` adresini aç. Haritanın sol üstündeki "Kayıt oynatılıyor" kartında
+   **Zamanı seç → En kalabalık ana git** (2 Aralık ~18:20 Türkiye saati, aynı anda ~5–8 uçak). Seçilen andan önceki
+   1 dakika hızlıca işlendiği için uçaklar ve skorlar ("doğrulandı") hemen görünür. Başka bir an için yoğunluk
+   çubuğuna tıklanır ya da gün/saat seçilip "Git"e basılır (saatler Türkiye saati). Gece saatleri boştur (çubuk alçak).
 5. **Projeksiyondan önce:** Ayarlar (dişli simgesi) → "İstasyon konumunu bulanıklaştır" kutusunu işaretle.
    Kayıt evde yapıldı; işaretlenmezse harita evin yerini gösterir.
 6. Anten kısa çubuklarda (~6,9 cm) başlar.
@@ -87,7 +92,7 @@ kayıttan gösterilir. 433 MHz ve spektrum modları canlıdır.
 1. **Uçaklar (kayıttan).** Üstte "Kayıt tekrarı · tarih" rozeti var. Harita, uçak listesi, uçak ayrıntıları
    (çağrı adı, irtifa, hız, RSSI) ve her uçağın şüphe skoru canlıymış gibi akar. Bir uçak seçilip
    "ölçülen ve beklenen sinyal" ile |z| değeri anlatılır (eşik 3,03; |z| küçükse normal).
-2. **Sahte konum simülasyonu.** Konumu bilinen, 30–80 km uzaktaki bir uçağı seç → "Sahte konum dene" →
+2. **Sahte konum simülasyonu.** Uçak seçerken dikkat: listede **"doğrulandı"** yazan (yani 6/6 kanıtı dolmuş), menzilin içine doğru uçan bir uçak seç. Menzilden çıkan uçağın konumu donar; ölçüm birikmez ve karar hiç çıkmaz (Pi denemesinde 93 km'deki bir uçakta bu oldu). Konumu bilinen, 30–80 km uzaktaki bir uçağı seç → "Sahte konum dene" →
    50 km kayma → "Simülasyonu başlat". Hikâye paneli dört adımı gösterir: sahte konum → modelin beklentisi →
    kanıt birikiyor → karar. Model 30–60 sn içinde eşiği geçer, formül (baseline) genelde geçemez (kayıt
    testinde model |z| = 7,6, formül 2,5). Sahte konum yalnızca yazılımda üretilir, hiçbir RF yayını yapılmaz.

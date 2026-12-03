@@ -10,11 +10,16 @@ import csv
 import gzip
 import io
 import json
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 from skor import oz
+
+
+DILIM_S = 600          # yoğunluk çubuğunun bir dilimi (10 dk)
+ISINMA_S = 60          # zamana atlarken önceden işlenen süre (skor penceresi kadar)
 
 
 def _f(v):
@@ -126,9 +131,11 @@ class HamTekrarKaynak:
     """kaydedici/ham_kayit.py'nin kaydettiği aircraft.json anlık görüntülerini, saatini şimdiye
     kaydırarak oynatır. Ekran canlıdakiyle aynıdır (çağrı adı, ICAO, squawk dahil).
 
-    Kayıt saatlik .jsonl.gz dosyalarıdır; bir saat ~150 MB açık metin olabildiği için dosya
-    belleğe alınmaz, satır satır okunur ve yalnızca gösterilecek son görüntü JSON olarak çözülür.
-    Kayıt bitince başa sarar.
+    Kayıt saatlik .jsonl.gz dosyalarıdır; dosya belleğe alınmaz, satır satır okunur ve yalnızca
+    gösterilecek son görüntü JSON olarak çözülür. Kayıt bitince başa sarar. Arayüzden istenen
+    zamana atlanabilir (git); atlarken önceki ISINMA_S saniyelik görüntüler saklanır, sunucu
+    bunları hızlıca işleyerek skorları hemen doldurur (isinma). Yoğunluk (10 dk'lık dilimlerde
+    aynı anda ortalama uçak) arka planda bir kez hesaplanır.
     """
     ad = "tekrar"
 
@@ -138,18 +145,21 @@ class HamTekrarKaynak:
             raise FileNotFoundError(f"{klasor} içinde ham kayıt (.jsonl.gz) yok")
         self.db = TipVeritabani()
         self.hiz = hiz
+        self.f = None
+        self._isinma = []
+        self._yogunluk = None
         self.t0 = self._ilk_t(self.dosyalar[0])
+        self.t1 = self._dosya_saati(self.dosyalar[-1]) + 3600     # yoğunluk hesabı kesin değeri bulur
         if baslangic_saat is None:                  # en büyük dosya = en kalabalık saat
             en_iyi = max(self.dosyalar, key=lambda d: d.stat().st_size)
-            baslangic = max(self.t0, self._dosya_saati(en_iyi))
+            baslangic = self._dosya_saati(en_iyi) + 30 * 60
         else:
             gun = gun or self.dosyalar[0].name[:10]
             baslangic = datetime.fromisoformat(gun + "T00:00:00+00:00").timestamp() + baslangic_saat * 3600
-            t_son = self._dosya_saati(self.dosyalar[-1]) + 3600
-            if baslangic < self.t0 and self.t0 <= baslangic + 86400 < t_son:
+            if baslangic < self.t0 and self.t0 <= baslangic + 86400 < self.t1:
                 baslangic += 86400                  # kayıt o saatten sonra başladıysa ertesi günkü aynı saat
-            baslangic = min(max(baslangic, self.t0), t_son - 60)
-        self._sar(baslangic)
+        self.git(baslangic)
+        threading.Thread(target=self._yogunluk_hesapla, daemon=True).start()
 
     @staticmethod
     def _dosya_saati(d):
@@ -160,6 +170,10 @@ class HamTekrarKaynak:
         # satırlar {"t":<sayı>,... ile başlar; tüm satırı çözmeden zamanı al
         return float(satir[5:satir.index(",", 5)])
 
+    @staticmethod
+    def _goruntu_mu(satir):
+        return satir.startswith('{"t":') and '"a":' in satir[:40]
+
     def _ilk_t(self, d):
         with gzip.open(d, "rt", encoding="utf-8") as f:
             for satir in f:
@@ -167,13 +181,24 @@ class HamTekrarKaynak:
                     return self._t(satir)
         return self._dosya_saati(d)
 
+    # --- konum
+    def aralik(self):
+        return self.t0, self.t1
+
+    def git(self, t):
+        self._sar(min(max(float(t), self.t0), self.t1 - 60))
+
     def _sar(self, oynatma_t):
         self.duvar0, self.oynatma0 = time.time(), oynatma_t
-        self.f, self.sira, self.bekleyen = None, -1, None
+        self.bekleyen = None
         self.son, self.son_t = None, None
-        hedef = max((k for k, d in enumerate(self.dosyalar) if self._dosya_saati(d) <= oynatma_t), default=0)
+        bas = oynatma_t - ISINMA_S
+        hedef = max((k for k, d in enumerate(self.dosyalar) if self._dosya_saati(d) <= bas), default=0)
         self._ac(hedef)
-        self._ilerle(oynatma_t)                     # baştaki satırları çözmeden atla
+        self._ilerle(bas)                           # baştaki satırları çözmeden atla
+        topla = []
+        self._ilerle(oynatma_t, topla)              # son ISINMA_S saniyeyi sakla
+        self._isinma = topla
 
     def _ac(self, k):
         if self.f:
@@ -188,13 +213,13 @@ class HamTekrarKaynak:
             except (OSError, EOFError):           # son parça yarım yazılmışsa (kayıt sürerken) dosyayı bitmiş say
                 satir = ""
             if satir:
-                if satir.startswith('{"t":') and '"a":' in satir[:40]:
+                if self._goruntu_mu(satir):
                     return self._t(satir), satir
                 continue
             self._ac(self.sira + 1)
         return None
 
-    def _ilerle(self, tp):
+    def _ilerle(self, tp, topla=None):
         while True:
             if self.bekleyen is None:
                 self.bekleyen = self._sonraki()
@@ -204,16 +229,22 @@ class HamTekrarKaynak:
             if t > tp:
                 return True
             self.son, self.son_t, self.bekleyen = satir, t, None
+            if topla is not None:
+                topla.append((t, satir))
 
     def oynatma_zamani(self):
         return self.oynatma0 + (time.time() - self.duvar0) * self.hiz
+
+    def isinma(self):
+        """git() ile atlanan andan önceki görüntüler: [(kayıt_zamanı, uçak_listesi), ...]."""
+        satirlar, self._isinma = self._isinma, []
+        return [(t, aircraft_donustur(json.loads(satir)["a"], self.db)) for t, satir in satirlar]
 
     def oku(self):
         tp = self.oynatma_zamani()
         if not self._ilerle(tp) and (self.son_t is None or tp - self.son_t > 10):
             self._sar(self.t0)
             tp = self.oynatma_zamani()
-            self._ilerle(tp)
         if self.son is None:
             return time.time(), [], False
         if isinstance(self.son, str):              # yalnızca gösterilecek görüntüyü çöz
@@ -223,10 +254,39 @@ class HamTekrarKaynak:
     def mesaj_sayisi(self):
         return None
 
+    # --- yoğunluk (arka planda, bir kez)
+    def _yogunluk_hesapla(self, ornek_s=20):
+        toplam, sayi, son_ornek, son_t = {}, {}, 0.0, self.t0
+        try:
+            for d in self.dosyalar:
+                with gzip.open(d, "rt", encoding="utf-8") as f:
+                    for satir in f:
+                        if not self._goruntu_mu(satir):
+                            continue
+                        t = self._t(satir)
+                        son_t = max(son_t, t)
+                        if t - son_ornek < ornek_s:
+                            continue
+                        son_ornek = t
+                        a = json.loads(satir)["a"].get("aircraft", [])
+                        n = sum(1 for u in a if u.get("lat") is not None and u.get("seen_pos", 99) <= 60)
+                        k = int((t - self.t0) // DILIM_S)
+                        toplam[k] = toplam.get(k, 0) + n
+                        sayi[k] = sayi.get(k, 0) + 1
+        except (OSError, EOFError, ValueError):
+            pass                                    # yarım dosya: okunabilen kadarı yeter
+        self.t1 = son_t
+        n = int((son_t - self.t0) // DILIM_S) + 1
+        self._yogunluk = [[self.t0 + k * DILIM_S, round(toplam.get(k, 0) / sayi[k], 1) if sayi.get(k) else 0]
+                          for k in range(n)]
+
+    def yogunluk(self):
+        return self._yogunluk                       # hesaplanırken None
+
     def bilgi(self):
-        return {"gun": datetime.fromtimestamp(self.oynatma_zamani(), timezone.utc).strftime("%Y-%m-%d"),
-                "saat_utc": datetime.fromtimestamp(self.oynatma_zamani(), timezone.utc).strftime("%H:%M:%S"),
-                "ham": True}
+        tp = self.oynatma_zamani()
+        return {"gun": datetime.fromtimestamp(tp, timezone.utc).strftime("%Y-%m-%d"), "t": round(tp, 1),
+                "saat_utc": datetime.fromtimestamp(tp, timezone.utc).strftime("%H:%M:%S"), "ham": True}
 
 
 class TekrarKaynak:
@@ -264,7 +324,28 @@ class TekrarKaynak:
             gun0 = datetime.fromisoformat(self.gun + "T00:00:00+00:00").timestamp()
             baslangic = gun0 + baslangic_saat * 3600
         self.hiz = hiz
+        self._yogunluk = None
         self._sar(baslangic)
+
+    def aralik(self):
+        return self.t0, self.t1
+
+    def git(self, t):
+        self._sar(min(max(float(t), self.t0), self.t1 - 60))
+
+    def isinma(self):
+        return []                                   # satırlar zaten 60 sn geriden okunuyor
+
+    def yogunluk(self):
+        """10 dk'lık dilimlerde aynı anda ortalama uçak sayısı (her uçak en fazla 5 sn'de bir satır)."""
+        if self._yogunluk is None:
+            sayac = {}
+            for t, _ in self.satirlar:
+                k = int((t - self.t0) // DILIM_S)
+                sayac[k] = sayac.get(k, 0) + 1
+            n = int((self.t1 - self.t0) // DILIM_S) + 1
+            self._yogunluk = [[self.t0 + k * DILIM_S, round(sayac.get(k, 0) * 5 / DILIM_S, 1)] for k in range(n)]
+        return self._yogunluk
 
     def _sar(self, oynatma_t):
         self.duvar0, self.oynatma0 = time.time(), oynatma_t
@@ -305,5 +386,5 @@ class TekrarKaynak:
         return time.time(), liste, True
 
     def bilgi(self):
-        return {"gun": self.gun,
+        return {"gun": self.gun, "t": round(self.oynatma_zamani(), 1),
                 "saat_utc": datetime.fromtimestamp(self.oynatma_zamani(), timezone.utc).strftime("%H:%M:%S")}

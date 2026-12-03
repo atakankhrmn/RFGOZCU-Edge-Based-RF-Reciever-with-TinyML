@@ -130,6 +130,7 @@ function durumIsle(m) {
   if (m.kaynak === "tekrar") { kr.className = "rozet tekrar"; kr.textContent = `Kayıt tekrarı · ${tarihTr(m.tekrar && m.tekrar.gun)}`; }
   else { kr.className = "rozet canli"; kr.textContent = "Canlı"; }
   $("#donanimRozet").hidden = m.donanim !== "simule";
+  tekrarGoster(m.tekrar);
   modelAltGuncelle();
   if (ilk || eskiIst !== JSON.stringify(m.istasyon)) istasyonCiz(true);
   spektrumSecenekleri(m.secenekler);
@@ -562,9 +563,7 @@ function ucaklarIsle(m) {
   etiketGorunurlugu();
   S.konumsuz = m.konumsuz || [];
   konumsuzCiz();
-  const tb = $("#tekrarBilgi");
-  tb.hidden = !m.tekrar;
-  if (m.tekrar) tb.textContent = `Kayıt oynatılıyor · ${tarihTr(m.tekrar.gun)} ${m.tekrar.saat_utc} UTC`;
+  tekrarGoster(m.tekrar);
   listeCiz(); ozetCiz(); modelAltGuncelle();
   if (S.secili) seciliGuncelle();
   hikayeGuncelle();
@@ -969,6 +968,122 @@ function simOnizlemeSil() {
   if (K.onizleme) { K.onizleme.forEach(x => x.remove()); K.onizleme = null; }
 }
 $("#hikayeKapat").addEventListener("click", simBitir);
+
+// ================================================================ kayıt tekrarı: zaman seçimi
+// Kayıttaki zamanlar UTC; seçici Türkiye saatiyle çalışır (UTC+3, yaz saati uygulaması yok).
+const TR_OFSET_S = 3 * 3600;
+const iki = n => String(n).padStart(2, "0");
+const trTarih = t => new Date((t + TR_OFSET_S) * 1000);           // UTC alanları Türkiye saatini verir
+const trGun = t => { const d = trTarih(t); return `${d.getUTCFullYear()}-${iki(d.getUTCMonth() + 1)}-${iki(d.getUTCDate())}`; };
+const trSaat = (t, saniye) => { const d = trTarih(t); return `${iki(d.getUTCHours())}:${iki(d.getUTCMinutes())}${saniye ? ":" + iki(d.getUTCSeconds()) : ""}`; };
+const TK = { bilgi: null, acik: false, t: null, bekle: null };
+
+function tekrarGoster(m) {
+  $("#tekrarKart").hidden = !m;
+  if (!m) return;
+  if (m.t == null) { $("#tekrarSaat").textContent = `${tarihTr(m.gun)} ${m.saat_utc} UTC`; return; }
+  TK.t = m.t;
+  $("#tekrarSaat").textContent = `${tarihTr(trGun(m.t))} ${trSaat(m.t, true)}`;
+  $("#tekrarUtc").textContent = `${m.saat_utc} UTC`;
+  tekrarImlec();
+}
+
+async function tekrarBilgiAl() {
+  clearTimeout(TK.bekle);
+  try {
+    const r = await fetch("/api/tekrar");
+    if (!r.ok) return;
+    TK.bilgi = await r.json();
+  } catch (e) { return; }
+  tekrarFormDoldur(TK.bilgi.t);
+  tekrarCubukCiz();
+  if (!TK.bilgi.yogunluk && TK.acik) TK.bekle = setTimeout(tekrarBilgiAl, 3000);   // arka planda hesaplanıyor
+}
+
+function tekrarFormDoldur(t) {
+  const b = TK.bilgi;
+  if (!b) return;
+  const gunler = [];
+  for (let g = trGun(b.t0), k = 0; k < 10; k++) {
+    gunler.push(g);
+    if (g >= trGun(b.t1)) break;
+    const d = new Date(g + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 1);
+    g = d.toISOString().slice(0, 10);
+  }
+  $("#tekrarGun").innerHTML = gunler.map(g => `<option value="${g}">${tarihTr(g)}</option>`).join("");
+  $("#tekrarGun").value = trGun(t);
+  $("#tekrarZaman").value = trSaat(t);
+}
+
+function tekrarCubukCiz() {
+  const b = TK.bilgi, el = $("#tyCubuk");
+  $("#tyBas").textContent = `${tarihTr(trGun(b.t0))} ${trSaat(b.t0)}`;
+  $("#tyBit").textContent = `${tarihTr(trGun(b.t1))} ${trSaat(b.t1)}`;
+  if (!b.yogunluk) {
+    el.innerHTML = '<div class="ty-yukleniyor">Yoğunluk hesaplanıyor…</div>';
+    $("#tyEnCok").textContent = "";
+    return;
+  }
+  const enCok = Math.max(1, ...b.yogunluk.map(x => x[1]));
+  el.innerHTML = b.yogunluk.map(([t, n]) =>
+    `<div class="c" data-t="${t}" style="height:${Math.max(4, n / enCok * 100)}%" title="${trSaat(t)}–${trSaat(t + b.dilim_s)} · ortalama ${sayi(n, 1)} uçak"></div>`
+  ).join("") + '<div class="ty-imlec" id="tyImlec"></div>';
+  const tepe = b.yogunluk.reduce((a, x) => (x[1] > a[1] ? x : a));
+  $("#tyEnCok").textContent = `en kalabalık ${trSaat(tepe[0])} · ${sayi(tepe[1], 1)} uçak`;
+  tekrarImlec();
+}
+
+function tekrarImlec() {
+  const b = TK.bilgi, im = $("#tyImlec");
+  if (!b || !im || TK.t == null) return;
+  const oran = Math.min(1, Math.max(0, (TK.t - b.t0) / (b.t1 - b.t0)));
+  im.style.left = `calc(${(oran * 100).toFixed(2)}% - 1px)`;
+}
+
+async function tekrarGit(t) {
+  if (S.sim.acik) simKapat(false);                 // sunucu da simülasyonu sıfırlar
+  try {
+    const v = await api("/api/tekrar", { t });
+    TK.t = v.t;
+    tekrarFormDoldur(v.t);
+    tekrarImlec();
+    bildir(`Kayıt ${tarihTr(trGun(v.t))} ${trSaat(v.t)} anından oynatılıyor.`);
+  } catch (e) { bildir(e.message, "hata"); }
+}
+
+$("#tekrarAc").addEventListener("click", () => {
+  TK.acik = !TK.acik;
+  $("#tekrarPanel").hidden = !TK.acik;
+  $("#tekrarAc").setAttribute("aria-expanded", String(TK.acik));
+  $("#tekrarAc").textContent = TK.acik ? "Kapat" : "Zamanı seç";
+  if (TK.acik) tekrarBilgiAl(); else clearTimeout(TK.bekle);
+});
+$("#tyCubuk").addEventListener("click", e => {          // alanın neresine tıklanırsa o zamana git
+  const b = TK.bilgi;
+  if (!b || !b.yogunluk) return;
+  const r = $("#tyCubuk").getBoundingClientRect();
+  const oran = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  const t = Math.round((b.t0 + oran * (b.t1 - b.t0)) / 60) * 60;      // dakikaya yuvarla
+  tekrarGit(Math.min(Math.max(t, b.t0), b.t1 - 60));
+});
+$("#tekrarGit").addEventListener("click", () => {
+  const b = TK.bilgi;
+  const [y, a, g] = ($("#tekrarGun").value || "").split("-").map(Number);
+  const [sa, dk] = ($("#tekrarZaman").value || "").split(":").map(Number);
+  if (!b || !y || !Number.isFinite(sa) || !Number.isFinite(dk)) { bildir("Gün ve saat seçin.", "uyari"); return; }
+  const t = Date.UTC(y, a - 1, g, sa, dk) / 1000 - TR_OFSET_S;
+  if (t < b.t0 || t > b.t1) {
+    bildir(`Kayıt ${tarihTr(trGun(b.t0))} ${trSaat(b.t0)} ile ${tarihTr(trGun(b.t1))} ${trSaat(b.t1)} arasında.`, "uyari");
+    return;
+  }
+  tekrarGit(Math.min(t, b.t1 - 60));
+});
+$("#tekrarKalabalik").addEventListener("click", () => {
+  const b = TK.bilgi;
+  if (!b || !b.yogunluk) { bildir("Yoğunluk henüz hesaplanıyor; birkaç saniye sonra deneyin.", "uyari"); return; }
+  const tepe = b.yogunluk.reduce((x, y) => (y[1] > x[1] ? y : x));
+  tekrarGit(Math.min(tepe[0] + b.dilim_s / 2, b.t1 - 60));
+});
 
 // harita üzerindeki simülasyon çizimleri (her karede)
 function simHaritaKare(t) {

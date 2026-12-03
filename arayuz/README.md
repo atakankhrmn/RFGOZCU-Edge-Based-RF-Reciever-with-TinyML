@@ -57,4 +57,6 @@ Tarayıcıda `http://127.0.0.1:8080` adresini açın. Ekranın üstündeki rozet
 | `rf-arayuz.service` | systemd birimi |
 | `pi_kur.ps1` | Kurulum / güncelleme |
 
-API: `GET /api/durum`, `POST /api/mod {mod, spektrum?}`, `POST /api/istasyon`, `POST /api/sahte {id, km, yon, rampa_s}`, `POST /api/sahte/kaldir {id?}`, `POST /api/spektrum`, `GET /ws` (durum, mod, ucaklar, zarf, patlama, cihaz, spektrum, uyari).
+Kayıt tekrarında (`tekrar` ve `ham`) haritanın sol üstündeki kartla zaman seçilir: 10 dk'lık yoğunluk çubuğu (aynı anda ortalama uçak), gün/saat (Türkiye saati) ve "En kalabalık ana git". Atlanınca uçak takibi sıfırlanır; ham kayıtta önceki 60 sn hızlıca işlenir, skorlar hemen görünür.
+
+API: `GET /api/tekrar` (aralık, yoğunluk, şu anki zaman), `POST /api/tekrar {t}` (UTC saniye), `GET /api/durum`, `POST /api/mod {mod, spektrum?}`, `POST /api/istasyon`, `POST /api/sahte {id, km, yon, rampa_s}`, `POST /api/sahte/kaldir {id?}`, `POST /api/spektrum`, `GET /ws` (durum, mod, ucaklar, zarf, patlama, cihaz, spektrum, uyari).

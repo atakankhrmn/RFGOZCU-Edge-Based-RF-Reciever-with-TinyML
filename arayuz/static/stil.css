@@ -133,10 +133,32 @@ html[data-tema="koyu"] .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg)
   position: absolute; z-index: 600; background: var(--panel); border: 1px solid var(--kenar);
   border-radius: var(--yaricap); box-shadow: var(--golge-k); backdrop-filter: blur(10px);
 }
-.lejant { top: 14px; left: 14px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--yazi-2); }
+.sol-ust { position: absolute; top: 14px; left: 14px; z-index: 600; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: calc(100% - 28px); pointer-events: none; }
+.sol-ust > .harita-kart { position: relative; pointer-events: auto; }
+.lejant { padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--yazi-2); }
 .lejant div { display: flex; align-items: center; gap: 8px; }
 .lejant .nokta { width: 10px; height: 10px; border-radius: 50%; }
-.lejant .tekrar-bilgi { margin-top: 4px; padding-top: 7px; border-top: 1px solid var(--kenar); color: var(--dikkat); font-weight: 600; }
+/* kayıt tekrarı: zaman seçimi */
+.tekrar-kart { width: 380px; max-width: 100%; padding: 10px 12px 10px 14px; border-color: var(--dikkat); }
+.tekrar-ust { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tekrar-zaman { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.tekrar-etiket { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--dikkat); }
+#tekrarSaat { font-size: 15.5px; font-variant-numeric: tabular-nums; }
+#tekrarUtc { font-size: 11.5px; color: var(--soluk); font-variant-numeric: tabular-nums; }
+.btn.kucuk { height: 32px; padding: 0 12px; font-size: 13px; border-radius: 9px; flex: none; }
+.tekrar-panel { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--kenar); display: flex; flex-direction: column; gap: 10px; }
+.tekrar-panel[hidden] { display: none; }
+.ty-baslik { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--soluk); }
+.ty-cubuk { position: relative; height: 54px; display: flex; align-items: flex-end; gap: 1px; cursor: pointer; }
+.ty-cubuk .c { flex: 1 1 0; min-width: 0; min-height: 2px; background: var(--vurgu); opacity: .5; border-radius: 1px 1px 0 0; transition: opacity 120ms; }
+.ty-cubuk .c:hover { opacity: 1; }
+.ty-imlec { position: absolute; top: -4px; bottom: 0; width: 2px; border-radius: 1px; background: var(--dikkat); pointer-events: none; }
+.ty-yukleniyor { align-self: center; margin: 0 auto; font-size: 12px; color: var(--soluk); }
+.ty-eksen { display: flex; justify-content: space-between; margin-top: -6px; font-size: 11px; color: var(--soluk); font-variant-numeric: tabular-nums; }
+.ty-form { display: flex; align-items: flex-end; gap: 8px; }
+.ty-form .alan { flex: 1; }
+.ty-form .btn { height: 38px; }
+.ty-not { font-size: 11.5px; line-height: 1.45; color: var(--soluk); }
 .istasyon-uyari { top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 22px 24px; max-width: 380px; text-align: center; }
 .istasyon-uyari h3 { margin: 0 0 6px; font-size: 17px; }
 .istasyon-uyari p { margin: 0 0 14px; color: var(--yazi-2); font-size: 14px; }

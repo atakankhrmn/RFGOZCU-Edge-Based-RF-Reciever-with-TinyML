@@ -22,7 +22,7 @@ from aiohttp import web
 
 from donanim import (GECERLI_HIZLAR, GECERLI_KAZANCLAR, MOD_ADLARI, SURELER, CihazListesi,
                      GercekDonanim, ModYoneticisi, SimuleDonanim, spektrum_ayar_dogrula)
-from kaynaklar import CanliKaynak, HamTekrarKaynak, TekrarKaynak
+from kaynaklar import DILIM_S, CanliKaynak, HamTekrarKaynak, TekrarKaynak
 from skor import PROJE, Model, UcakTakip, oz
 
 ARAYUZ = Path(__file__).resolve().parent
@@ -76,6 +76,7 @@ class Uygulama:
             self.kaynak = HamTekrarKaynak(a.veri, gun=a.gun, baslangic_saat=a.saat)
         else:
             self.kaynak = CanliKaynak(a.aircraft)
+        self.tekrar_isit()
         self.don = SimuleDonanim() if a.donanim == "simule" else GercekDonanim()
         self.cihazlar = CihazListesi()
         self.mod = ModYoneticisi(self.don, self.yayinla, self.cihazlar, self.aircraft_taze)
@@ -83,6 +84,17 @@ class Uygulama:
         self.sudo = None              # readsb'yi şifresiz durdurma izni (mod geçişi için şart)
         self.kaydedici = None         # rf-logger açık mı (veri toplama sürüyor mu)
         self.gorevler = []
+
+    def tekrar_isit(self):
+        """Kayıt tekrarında zamana atlandığında: uçak takibini sıfırla ve atlanan andan önceki
+        görüntüleri (ham kayıtta 60 sn) zaman damgalarıyla işle; ekran ve skorlar hemen dolsun."""
+        if self.kaynak.ad != "tekrar":
+            return
+        self.takip.ucaklar.clear()
+        self.takip.sahte.clear()
+        simdi, tp = time.time(), self.kaynak.oynatma_zamani()
+        for t, liste in self.kaynak.isinma():
+            self.takip.guncelle(simdi - (tp - t), liste)
 
     async def sudo_kontrol(self):
         try:
@@ -257,6 +269,30 @@ class Uygulama:
         self.takip.sahte_kaldir(g.get("id"))
         return web.json_response({"tamam": True})
 
+    async def api_tekrar_bilgi(self, request):
+        if self.kaynak.ad != "tekrar":
+            return web.json_response({"hata": "Kayıt tekrarı açık değil"}, status=409)
+        t0, t1 = self.kaynak.aralik()
+        return web.json_response({"t0": t0, "t1": t1, "dilim_s": DILIM_S,
+                                  "yogunluk": self.kaynak.yogunluk(), **self.kaynak.bilgi()})
+
+    async def api_tekrar_git(self, request):
+        if self.kaynak.ad != "tekrar":
+            return web.json_response({"hata": "Kayıt tekrarı açık değil"}, status=409)
+        g = await self._govde(request)
+        t0, t1 = self.kaynak.aralik()
+        try:
+            t = float(g["t"])
+        except (KeyError, TypeError, ValueError):
+            return web.json_response({"hata": "Zaman (t, UTC saniye) gerekli"}, status=400)
+        if not t0 <= t <= t1:
+            return web.json_response({"hata": "Seçilen zaman kaydın dışında"}, status=400)
+        self.kaynak.git(t)
+        self.tekrar_isit()
+        await self.yayinla({"tip": "baslangic", "ucaklar": self.takip.baslangic(), "cihazlar": self.cihazlar.liste()})
+        await self.yayinla(self.durum())
+        return web.json_response({"tamam": True, **self.kaynak.bilgi()})
+
     async def api_spektrum(self, request):
         g = await self._govde(request)
         try:
@@ -307,6 +343,8 @@ class Uygulama:
         app.router.add_post("/api/sahte", self.api_sahte)
         app.router.add_post("/api/sahte/kaldir", self.api_sahte_kaldir)
         app.router.add_post("/api/spektrum", self.api_spektrum)
+        app.router.add_get("/api/tekrar", self.api_tekrar_bilgi)
+        app.router.add_post("/api/tekrar", self.api_tekrar_git)
         app.router.add_static("/static", STATIK)
         app.on_startup.append(self.acilis)
         app.on_cleanup.append(self.kapanis)
